@@ -137,6 +137,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | MIAX-060 | Figura de memoria: correlación antes y después de residualizar | 054 | Figura en `reports/figures/` |
 | MIAX-215 | Factor media y PCA **sin la propia moneda** (*leave-one-out*): el factor de cada activo se calcula con los demás | 049, 050 | Los residuos dejan de sumar cero por construcción; se compara con D-35 y D-36 |
 | MIAX-216 | Variante de residualización que quita también el factor de los minutos anteriores (betas con retardos) | 051 | Se reportan las dos versiones del residuo: con y sin el retraso respecto al mercado |
+| MIAX-227 | Notebook de la residualización: qué queda al quitar el factor común, con cada resultado de la Épica 3 explicado e interpretado | 057, 060, 215, 216 | `notebooks/01-eda/02-residualizacion-epica-3.ipynb` se ejecuta de principio a fin sobre la caché local; cubre 047–060, 215 y 216, con interpretación y veredicto tras cada resultado; la lógica reutilizable vive en `src/` con tests; se versiona con salidas (D-33) |
 
 ---
 
