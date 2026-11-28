@@ -62,7 +62,7 @@ Por eso, antes de ver los datos, lo esperable era: la dependencia exacta desapar
 | Cambio de la matriz frente al estándar | — | 0,008 | — | 0,009 |
 
 Por fold:
-- **El PCA estándar es singular en los 12 folds** (autovalor mínimo 0 exacto: sus residuos cumplen `Σ bᵢeᵢ = 0`, D-36). `loo_pca` lo arregla en los 12: entre 0,003 (2025T4) y 0,26 (2024T2).
+- **El PCA estándar es singular en 11 de 12 folds** (autovalor mínimo 0 exacto: sus residuos cumplen `Σ bᵢeᵢ = 0`, D-36; en 2024T3, 0,0008, casi singular). `loo_pca` lo arregla en los 12: entre 0,003 (2025T4) y 0,26 (2024T2).
 - **La media estándar está casi en 0** (de 0,0005 a 0,012; no es exacto porque train tiene huecos, D-35). `loo_mean` la supera en 9 de 12 folds, pero **no en 2025T1, 2025T2 y 2025T4**, donde sus betas son ≈ 0,99: con betas casi 1 el LOO vuelve a la dependencia, como predice §2.
 - El ρ medio con signo sigue cerca del suelo en todos los folds; `loo_pca` es el que más se aleja (hasta −0,005 en 2024T3), en parte porque deja más mercado en el residuo.
 - La caída de la correlación es la misma con y sin LOO (diferencias < 1 punto).
