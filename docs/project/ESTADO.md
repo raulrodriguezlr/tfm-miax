@@ -10,9 +10,9 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-227 | `feature/MIAX-227` | 2026-11-28 | en curso |
+| Alonso | — (carpetas de notebooks, sin ticket) | `chore/notebooks-por-etapa` | 2026-11-29 | en review |
 
-**Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.18` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17` y MIAX-216 `.18`; este PR será `.19`)
+**Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.19` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18` y MIAX-227 `.19`; este PR será `.20`)
 
 ---
 
@@ -108,8 +108,13 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 
 ---
 
+### 2026-11-29 · Alonso · Carpetas de notebooks por etapa (sin ticket)
+- **Hecho:** `notebooks/` se ordena por etapa del proyecto: `01-eda` (panel y preprocesado, Épica 2), `02-residualizacion` (factor común, Épica 3), `03-grafo` (antes `02-grafo`) y `04-modelos` (antes `03-modelos`). El notebook de la Épica 3 pasa de `01-eda/02-residualizacion-epica-3.ipynb` a `02-residualizacion/01-residualizacion-epica-3.ipynb`, sin re-ejecutarlo (solo cambia la ruta que cita en «Cómo ejecutarlo»); lee los datos desde la raíz del repo, así que funciona igual.
+- **Convención:** un notebook de narrativa va en la carpeta de su etapa, numerado dentro de ella. Los de la Épica 4 en adelante, en `03-grafo/` y `04-modelos/`.
+- **Ojo:** las entradas antiguas de esta bitácora y del CHANGELOG citan las rutas viejas: se dejan como historia.
+
 ### 2026-11-28 · Alonso · MIAX-227
-- **Hecho:** notebook `notebooks/01-eda/02-residualizacion-epica-3.ipynb`, con salidas (D-33), que cuenta toda la Épica 3 (047–060, 215 y 216) para quien no ha visto cada ticket: el espejismo de factor, ajustar en train y aplicar en test, los tres factores con datos reales de 2025T1, el suelo −1/(N−1), las garantías antifuga, cuánto factor quita cada uno, qué beta usar, si queda señal y los dos controles de robustez. Cada sección lleva pregunta, idea en sencillo, figura, interpretación, veredicto (✅/⚠️/❌) y qué implica para después; al final, tabla de conclusiones y preguntas para el tutor.
+- **Hecho:** notebook `notebooks/02-residualizacion/01-residualizacion-epica-3.ipynb`, con salidas (D-33), que cuenta toda la Épica 3 (047–060, 215 y 216) para quien no ha visto cada ticket: el espejismo de factor, ajustar en train y aplicar en test, los tres factores con datos reales de 2025T1, el suelo −1/(N−1), las garantías antifuga, cuánto factor quita cada uno, qué beta usar, si queda señal y los dos controles de robustez. Cada sección lleva pregunta, idea en sencillo, figura, interpretación, veredicto (✅/⚠️/❌) y qué implica para después; al final, tabla de conclusiones y preguntas para el tutor.
   - Ayudantes en `miax.viz.residualization_overview`: `load_or_compute` (lee las tablas de `reports/tables/` si están y, si no, ejecuta el estudio y las escribe), `FACTOR_STYLE` (un color y marcador fijo por factor: crudo gris, BTC naranja, media azul, PCA verde agua; las variantes, discontinuas), `fold_example` y `floor_simulation`.
   - Lo caro (053, 057 y 216) se lee de las tablas con los mismos parámetros que sus CLI (`RECOMPUTE = False`); lo barato se calcula en vivo. Con las tablas hechas tarda unos 3 minutos.
 - **Decisión:** ninguna nueva.
