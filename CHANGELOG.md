@@ -20,6 +20,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ### Añadido · Épica 4 (grafo de lead-lag)
 - Correlación cruzada con retardo entre dos series (`cross_correlation` en `miax.graph.lead_lag`): devuelve la correlación para los retardos de -k a +k, con el signo positivo cuando la primera serie adelanta a la segunda. Reutiliza el cálculo de MIAX-057, que pasa a `miax.graph.lead_lag` sin cambiar su comportamiento (MIAX-061)
+- Barrido de retardos de 1 a L para todos los pares (`lag_sweep` en `miax.graph.lead_lag`): devuelve un cubo `[activo × activo × retardo]` con `corr(e_i(t-l), e_j(t))` y el número de observaciones de cada casilla, con tabla larga `to_frame()` (MIAX-062)
 
 ### Añadido · Épica 3 (residualización)
 - Interfaz común `FactorModel` (`fit` solo con train, `transform` y `factors` sin reajustar, mismos símbolos, `NaN` propagado y estado ajustado vigilado contra fugas) y el modelo de referencia `NoFactor`, para intercambiar las definiciones de factor sin tocar el código que las usa (MIAX-047)

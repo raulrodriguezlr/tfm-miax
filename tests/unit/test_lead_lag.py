@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from miax.features.correlation import raw_correlation
-from miax.graph import cross_correlation
+from miax.graph import cross_correlation, lag_sweep
 from miax.graph.lead_lag import lagged_cross_correlation
 from tests.unit.leakage import perturb_after
 
@@ -155,3 +155,137 @@ def test_no_lookahead() -> None:
     # Control: el resultado con el futuro incluido si cambia, asi que la perturbacion es real.
     full = cross_correlation(bad["x"], bad["y"], 5, min_obs=100)
     assert not full.equals(cross_correlation(x, y, 5, min_obs=100))
+
+
+def _four_coins(n: int = 4000) -> pd.DataFrame:
+    rng = np.random.default_rng(62)
+    index = pd.date_range("2024-01-01", periods=n, freq="min")
+    df = pd.DataFrame(rng.standard_normal((n, 4)), index=index, columns=list("ABCD"))
+    df["B"] = 0.7 * df["A"].shift(2).fillna(0.0) + 0.5 * df["B"]
+    df["D"] = 0.7 * df["C"].shift(4).fillna(0.0) + 0.5 * df["D"]
+    return df
+
+
+def test_lag_sweep_shape_and_injected_links() -> None:
+    """Forma (N, N, L) y los enlaces A->B (2) y C->D (4) destacan."""
+    sweep = lag_sweep(_four_coins(), max_lag=5, min_obs=100)
+    assert sweep.corr.shape == (4, 4, 5) and sweep.n_obs.shape == (4, 4, 5)
+    assert sweep.symbols == list("ABCD") and list(sweep.lags) == [1, 2, 3, 4, 5]
+    assert sweep.corr[0, 1, 1] > 0.5 and sweep.corr[2, 3, 3] > 0.5
+    off = sweep.corr.copy()
+    off[0, 1, 1] = off[2, 3, 3] = 0.0
+    assert np.abs(off[~np.eye(4, dtype=bool)]).max() < 0.1
+    assert len(sweep.to_frame()) == 4 * 4 * 5
+    assert list(sweep.to_frame().columns) == ["leader", "follower", "lag", "corr", "n_obs"]
+
+
+def _gappy_coins(n: int = 1500) -> pd.DataFrame:
+    df = _four_coins(n)
+    rng = np.random.default_rng(11)
+    return df.mask(rng.random(df.shape) < 0.1)
+
+
+def test_sweep_matches_cross_correlation_and_lagged_matrix() -> None:
+    """Cada casilla (con diagonal) coincide con `cross_correlation` y `lagged_cross_correlation`."""
+    frame = _gappy_coins()
+    max_lag, min_obs = 4, 100
+    sweep = lag_sweep(frame, max_lag=max_lag, min_obs=min_obs)
+    for k, lag in enumerate(sweep.lags):
+        mat = lagged_cross_correlation(frame, int(lag), min_obs=min_obs)
+        np.testing.assert_allclose(sweep.corr[:, :, k], mat, atol=1e-12, equal_nan=True)
+    for i, a in enumerate(frame.columns):
+        for j, b in enumerate(frame.columns):
+            ref = cross_correlation(frame[a], frame[b], max_lag, min_obs=min_obs)
+            for k, lag in enumerate(sweep.lags):
+                assert sweep.corr[i, j, k] == pytest.approx(
+                    ref.loc[int(lag)], abs=1e-12, nan_ok=True
+                )
+    assert not np.isnan(sweep.corr[0, 0, 0])
+
+
+def test_n_obs_matches_manual_count_with_gaps() -> None:
+    """`n_obs` coincide con el conteo a mano de pares completos."""
+    frame = _gappy_coins()
+    sweep = lag_sweep(frame, max_lag=3, min_obs=100)
+    for i, a in enumerate(frame.columns):
+        for j, b in enumerate(frame.columns):
+            for k, lag in enumerate(sweep.lags):
+                expected = int((frame[a].shift(int(lag)).notna() & frame[b].notna()).sum())
+                assert sweep.n_obs[i, j, k] == expected
+    assert sweep.n_obs.dtype == np.int64
+
+
+def test_below_min_obs_is_nan_but_n_obs_is_real() -> None:
+    """Con `n_obs < min_obs` la correlacion es NaN y `n_obs` conserva el conteo real."""
+    frame = _four_coins(300)
+    sweep = lag_sweep(frame, max_lag=2, min_obs=299)
+    assert sweep.n_obs[0, 1, 0] == 299 and not np.isnan(sweep.corr[0, 1, 0])
+    assert sweep.n_obs[0, 1, 1] == 298 and np.isnan(sweep.corr[0, 1, 1])
+    assert np.isnan(sweep.corr[sweep.n_obs < 299]).all()
+    assert (sweep.n_obs > 0).all()
+
+
+def test_constant_and_all_nan_coin() -> None:
+    """Moneda constante o toda NaN: su fila y su columna salen NaN; la toda NaN con n_obs 0."""
+    frame = _four_coins(500)
+    frame["B"] = 1.0
+    frame["C"] = np.nan
+    sweep = lag_sweep(frame, max_lag=3, min_obs=50)
+    for idx in (1, 2):
+        assert np.isnan(sweep.corr[idx, :, :]).all() and np.isnan(sweep.corr[:, idx, :]).all()
+        assert (sweep.n_obs[idx, :, :] == 0).all() and (sweep.n_obs[:, idx, :] == 0).all()
+    assert not np.isnan(sweep.corr[0, 0, :]).any() and not np.isnan(sweep.corr[3, 3, :]).any()
+
+
+def test_to_frame_rows_and_dtypes() -> None:
+    """`to_frame` reproduce `corr[i, j, k]` y `n_obs[i, j, k]` con sus simbolos y tipos."""
+    sweep = lag_sweep(_gappy_coins(800), max_lag=3, min_obs=50)
+    out = sweep.to_frame()
+    assert out["lag"].dtype == np.int64
+    assert out["corr"].dtype == np.float64
+    assert out["n_obs"].dtype == np.int64
+    for i, j, k in [(0, 1, 1), (2, 3, 2), (3, 0, 0), (1, 1, 2)]:
+        row = out[
+            (out["leader"] == sweep.symbols[i])
+            & (out["follower"] == sweep.symbols[j])
+            & (out["lag"] == sweep.lags[k])
+        ]
+        assert len(row) == 1
+        assert row["corr"].iloc[0] == sweep.corr[i, j, k]
+        assert row["n_obs"].iloc[0] == sweep.n_obs[i, j, k]
+    assert out.groupby(["leader", "follower", "lag"]).size().eq(1).all()
+
+
+def test_sweep_invalid_inputs_raise() -> None:
+    """Parametros o datos invalidos dan ValueError."""
+    frame = _four_coins(100)
+    with pytest.raises(ValueError):
+        lag_sweep(frame, max_lag=0, min_obs=10)
+    with pytest.raises(ValueError):
+        lag_sweep(frame, max_lag=2, min_obs=1)
+    with pytest.raises(ValueError):
+        lag_sweep(frame.rename(columns={"B": "A"}), max_lag=2, min_obs=10)
+    with pytest.raises(ValueError):
+        lag_sweep(frame.drop(frame.index[10]), max_lag=2, min_obs=10)
+    with pytest.raises(ValueError):
+        lag_sweep(frame.reset_index(drop=True), max_lag=2, min_obs=10)
+    with pytest.raises(ValueError):
+        lag_sweep(frame, max_lag=100, min_obs=10)
+    with pytest.raises(ValueError):
+        lag_sweep(frame, max_lag=150, min_obs=10)
+
+
+def test_sweep_no_lookahead() -> None:
+    """Perturbar lo posterior al corte no cambia el barrido calculado con datos hasta el corte."""
+    frame = _gappy_coins(2000)
+    cut = frame.index[1200]
+    bad = perturb_after(frame, cut)
+    assert not bad.equals(frame)
+    before = lag_sweep(frame.iloc[:1200], max_lag=5, min_obs=100)
+    after = lag_sweep(bad.iloc[:1200], max_lag=5, min_obs=100)
+    np.testing.assert_array_equal(before.corr, after.corr)
+    np.testing.assert_array_equal(before.n_obs, after.n_obs)
+    # Control: con el futuro incluido el resultado si cambia, asi que la perturbacion es real.
+    full = lag_sweep(bad, max_lag=5, min_obs=100)
+    ref = lag_sweep(frame, max_lag=5, min_obs=100)
+    assert not np.array_equal(full.corr, ref.corr, equal_nan=True)
