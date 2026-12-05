@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from miax.features.correlation import raw_correlation
-from miax.graph import cross_correlation, lag_sweep
-from miax.graph.lead_lag import lagged_cross_correlation
+from miax.graph import cross_correlation, lag_sweep, peak_lag, select_peak_lags
+from miax.graph.lead_lag import LagSweep, lagged_cross_correlation
 from tests.unit.leakage import perturb_after
 
 
@@ -289,3 +289,155 @@ def test_sweep_no_lookahead() -> None:
     full = lag_sweep(bad, max_lag=5, min_obs=100)
     ref = lag_sweep(frame, max_lag=5, min_obs=100)
     assert not np.array_equal(full.corr, ref.corr, equal_nan=True)
+
+
+def test_peak_lag_rules() -> None:
+    """Gana |corr|, empate al retardo corto, NaN ignorado y todo NaN da -1."""
+    cube = np.array(
+        [
+            [0.1, -0.5, 0.3],
+            [0.4, -0.4, 0.1],
+            [np.nan, 0.2, np.nan],
+            [np.nan, np.nan, np.nan],
+        ]
+    )
+    idx, value = peak_lag(cube)
+    assert list(idx) == [1, 0, 1, -1]
+    assert value[:3].tolist() == [-0.5, 0.4, 0.2] and np.isnan(value[3])
+
+
+def test_select_peak_lags_injected_links() -> None:
+    """A->B a 2 (positivo) y C->D a 4 (negativo); sin diagonal y con dtypes esperados."""
+    df = _four_coins()
+    df["D"] = -0.7 * df["C"].shift(4).fillna(0.0) + 0.5 * np.random.default_rng(3).standard_normal(
+        len(df)
+    )
+    sweep = lag_sweep(df, max_lag=5, min_obs=100)
+    table = select_peak_lags(sweep)
+    assert len(table) == 12 and (table["leader"] != table["follower"]).all()
+    assert list(table.columns) == ["leader", "follower", "lag", "corr", "sign", "n_obs"]
+    assert str(table["lag"].dtype) == "Int64" and str(table["sign"].dtype) == "Int64"
+    assert table["n_obs"].dtype == "int64" and table["corr"].dtype == "float64"
+    ab = table[(table["leader"] == "A") & (table["follower"] == "B")].iloc[0]
+    cd = table[(table["leader"] == "C") & (table["follower"] == "D")].iloc[0]
+    assert (ab["lag"], ab["sign"]) == (2, 1) and (cd["lag"], cd["sign"]) == (4, -1)
+    i, j = sweep.symbols.index("C"), sweep.symbols.index("D")
+    assert cd["corr"] == sweep.corr[i, j, 3] and cd["n_obs"] == sweep.n_obs[i, j, 3]
+
+
+def _ref_peak(cell: np.ndarray) -> tuple[int, float]:
+    """Referencia en bucle: max |corr| sin NaN, empate al indice menor."""
+    best, best_abs = -1, -1.0
+    for k, v in enumerate(cell):
+        if not np.isnan(v) and abs(v) > best_abs:
+            best, best_abs = k, abs(v)
+    return (best, float(cell[best])) if best >= 0 else (-1, float("nan"))
+
+
+def _random_cube(n: int = 6, n_lags: int = 5, seed: int = 11) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    cube = np.round(rng.uniform(-1, 1, (n, n, n_lags)), 1)  # redondeo: empates frecuentes
+    cube[rng.random(cube.shape) < 0.3] = np.nan
+    cube[0, 1, :] = np.nan
+    cube[2, 3, :] = np.nan
+    return cube
+
+
+def _hand_sweep(cube: np.ndarray, lags: list[int], symbols: list[str]) -> LagSweep:
+    rng = np.random.default_rng(5)
+    n_obs = rng.integers(10, 500, cube.shape).astype("int64")
+    return LagSweep(corr=cube, n_obs=n_obs, symbols=symbols, lags=np.array(lags))
+
+
+def test_peak_lag_3d_matches_loop_reference() -> None:
+    """Version vectorizada igual al bucle de referencia, con NaN y casillas vacias."""
+    cube = _random_cube()
+    idx, value = peak_lag(cube)
+    n, m, _ = cube.shape
+    for i in range(n):
+        for j in range(m):
+            ref_idx, ref_val = _ref_peak(cube[i, j])
+            assert idx[i, j] == ref_idx
+            if ref_idx < 0:
+                assert np.isnan(value[i, j])
+            else:
+                assert value[i, j] == ref_val
+    assert idx[0, 1] == -1 and idx[2, 3] == -1
+
+
+def test_peak_lag_infinite_wins_and_keeps_sign() -> None:
+    """Un infinito gana y conserva el signo."""
+    cube = np.array([[0.9, -np.inf, 0.5], [np.inf, 0.2, np.nan]])
+    idx, value = peak_lag(cube)
+    assert list(idx) == [1, 0]
+    assert value[0] == -np.inf and value[1] == np.inf
+
+
+def test_peak_lag_empty_axis_raises() -> None:
+    """Eje de retardos vacio lanza ValueError."""
+    with pytest.raises(ValueError):
+        peak_lag(np.empty((3, 3, 0)))
+
+
+def test_select_peak_lags_non_consecutive_lags_use_real_value() -> None:
+    """El lag es el valor de sweep.lags, no el indice mas uno."""
+    cube = np.zeros((2, 2, 2))
+    cube[0, 1] = [0.1, -0.8]
+    cube[1, 0] = [0.6, 0.2]
+    table = select_peak_lags(_hand_sweep(cube, [3, 4], ["X", "Y"]))
+    xy = table[(table["leader"] == "X") & (table["follower"] == "Y")].iloc[0]
+    yx = table[(table["leader"] == "Y") & (table["follower"] == "X")].iloc[0]
+    assert (xy["lag"], xy["sign"], xy["corr"]) == (4, -1, -0.8)
+    assert (yx["lag"], yx["sign"], yx["corr"]) == (3, 1, 0.6)
+
+
+def test_select_peak_lags_all_nan_pair() -> None:
+    """Par sin datos: lag NA, sign 0, n_obs 0, corr NaN."""
+    cube = _random_cube()
+    sweep = _hand_sweep(cube, [1, 2, 3, 4, 5], list("ABCDEF"))
+    table = select_peak_lags(sweep)
+    row = table[(table["leader"] == "A") & (table["follower"] == "B")].iloc[0]
+    assert pd.isna(row["lag"]) and row["sign"] == 0 and row["n_obs"] == 0
+    assert np.isnan(row["corr"])
+
+
+def test_select_peak_lags_consistent_with_cube_for_all_pairs() -> None:
+    """Corr y n_obs de la tabla salen del cubo en el retardo elegido, en todos los pares."""
+    cube = _random_cube()
+    lags = [2, 3, 5, 8, 13]
+    syms = list("ABCDEF")
+    sweep = _hand_sweep(cube, lags, syms)
+    table = select_peak_lags(sweep)
+    assert len(table) == 6 * 5
+    for row in table.itertuples():
+        i, j = syms.index(row.leader), syms.index(row.follower)
+        cell = cube[i, j]
+        if np.isnan(cell).all():
+            assert pd.isna(row.lag) and row.n_obs == 0
+            continue
+        k = lags.index(row.lag)
+        assert row.corr == cell[k]
+        assert row.n_obs == sweep.n_obs[i, j, k]
+        assert abs(row.corr) == np.nanmax(np.abs(cell))
+        assert row.sign == np.sign(cell[k])
+
+
+def test_select_peak_lags_transposed_cube_swaps_roles() -> None:
+    """Transponer i,j del cubo intercambia leader y follower (D-47)."""
+    cube = _random_cube()
+    syms = list("ABCDEF")
+    lags = [1, 2, 3, 4, 5]
+    base = _hand_sweep(cube, lags, syms)
+    swapped = LagSweep(
+        corr=cube.transpose(1, 0, 2).copy(),
+        n_obs=base.n_obs.transpose(1, 0, 2).copy(),
+        symbols=syms,
+        lags=base.lags,
+    )
+    a = select_peak_lags(base).set_index(["leader", "follower"])
+    b = (
+        select_peak_lags(swapped)
+        .set_index(["follower", "leader"])
+        .rename_axis(["leader", "follower"])
+    )
+    pd.testing.assert_frame_equal(a, b.loc[a.index], check_dtype=True)
