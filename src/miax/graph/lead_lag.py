@@ -1,6 +1,8 @@
-"""Correlacion cruzada con retardo: base del lead-lag entre residuos (MIAX-061)."""
+"""Correlacion cruzada con retardo: base del lead-lag entre residuos (MIAX-061, MIAX-062)."""
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -119,3 +121,59 @@ def cross_correlation(
         if lag:
             out.loc[-lag] = corr[1, 0]
     return out
+
+
+def pair_counts(blocks: LagBlocks) -> np.ndarray:
+    """Matriz N x N con los pares completos `(e_i(t-lag), e_j(t))` de un retardo."""
+    return np.rint(blocks.past_mask.T @ blocks.now_mask).astype("int64")
+
+
+@dataclass(frozen=True)
+class LagSweep:
+    """Correlaciones con retardo de todos los pares: `corr[i, j, k]` es `corr(e_i(t-l), e_j(t))`."""
+
+    corr: np.ndarray
+    n_obs: np.ndarray
+    symbols: list[str]
+    lags: np.ndarray
+
+    def to_frame(self) -> pd.DataFrame:
+        """Tabla larga con `leader, follower, lag, corr, n_obs` y N*N*L filas."""
+        n, _, n_lags = self.corr.shape
+        return pd.DataFrame(
+            {
+                "leader": np.repeat(np.array(self.symbols, dtype=object), n * n_lags),
+                "follower": np.tile(np.repeat(np.array(self.symbols, dtype=object), n_lags), n),
+                "lag": np.tile(self.lags, n * n),
+                "corr": self.corr.ravel(),
+                "n_obs": self.n_obs.ravel(),
+            }
+        )
+
+
+def lag_sweep(residuals: pd.DataFrame, max_lag: int = 5, *, min_obs: int = 1000) -> LagSweep:
+    """Correlacion con retardo 1..max_lag de todos los pares; la diagonal se conserva."""
+    if max_lag < 1:
+        raise ValueError(f"max_lag debe ser >= 1: {max_lag}")
+    if min_obs < 2:
+        raise ValueError(f"min_obs debe ser >= 2: {min_obs}")
+    if residuals.columns.has_duplicates:
+        raise ValueError("los residuos tienen columnas duplicadas")
+    check_regular_index(residuals.index)
+    if len(residuals) <= max_lag:
+        raise ValueError(f"hay {len(residuals)} filas y el retardo maximo es {max_lag}")
+    z, mask = standardize(residuals.to_numpy(dtype="float64"))
+    n = z.shape[1]
+    corr = np.empty((n, n, max_lag))
+    n_obs = np.empty((n, n, max_lag), dtype="int64")
+    # Cada `t` solo se empareja con `t-l` (pasado); se llama dentro de cada fold con train (D-05).
+    for k in range(max_lag):
+        blocks = LagBlocks(z, mask, k + 1)
+        corr[:, :, k] = lagged_correlation_matrix(blocks, 0, min_obs)[0]
+        n_obs[:, :, k] = pair_counts(blocks)
+    return LagSweep(
+        corr=corr,
+        n_obs=n_obs,
+        symbols=[str(c) for c in residuals.columns],
+        lags=np.arange(1, max_lag + 1),
+    )
