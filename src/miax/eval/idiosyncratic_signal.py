@@ -24,6 +24,10 @@ from miax.features.correlation import explained_variance, raw_correlation, symbo
 from miax.features.factor import FactorModel
 from miax.features.panel_store import PANEL_DIR
 from miax.features.resample import bar_factor, horizon_returns_from_cache
+from miax.graph.lead_lag import LagBlocks as _LagBlocks
+from miax.graph.lead_lag import check_regular_index as _check_regular
+from miax.graph.lead_lag import lagged_correlation_matrix as _correlation_matrix
+from miax.graph.lead_lag import standardize as _standardize
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe, to_ms
 from miax.utils.io import resolve_repo_path
@@ -33,7 +37,6 @@ logger = get_logger(__name__)
 
 _NUMBER_FORMAT = "%.10g"
 _MINUTES_PER_DAY = 1440
-_VARIANCE_EPS = 1e-12
 _STATS = ("cross", "own", "asym")
 
 BY_FOLD_COLUMNS = [
@@ -71,90 +74,6 @@ class SignalResult:
 
     by_fold: pd.DataFrame
     decision: pd.DataFrame
-
-
-def _check_regular(index: pd.Index) -> None:
-    """`ValueError` si el indice no es temporal, creciente y de paso constante."""
-    steps = np.diff(index.asi8) if isinstance(index, pd.DatetimeIndex) else None
-    if steps is None or (len(steps) and (steps[0] <= 0 or (steps != steps[0]).any())):
-        raise ValueError("el indice de los residuos debe ser temporal, creciente y regular")
-
-
-def _standardize(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Columnas centradas y de desviacion 1 con 0 donde falta, y su mascara de datos validos.
-
-    Solo mejora el condicionamiento: la correlacion por pares no cambia con esta escala.
-    """
-    finite = np.isfinite(values)
-    count = finite.sum(axis=0)
-    filled = np.where(finite, values, 0.0)
-    mean = np.divide(filled.sum(axis=0), count, out=np.zeros(values.shape[1]), where=count > 0)
-    centred = np.where(finite, values - mean, 0.0)
-    var = np.divide(
-        (centred**2).sum(axis=0), count - 1, out=np.zeros(values.shape[1]), where=count > 1
-    )
-    ok = var > 0
-    std = np.sqrt(np.where(ok, var, 1.0))
-    mask = finite & ok
-    return np.where(mask, centred / std, 0.0), mask.astype("float64")
-
-
-class _LagBlocks:
-    """Bloques pasado `e(t-lag)` y presente `e(t)` de un retardo, listos para los productos."""
-
-    def __init__(self, z: np.ndarray, mask: np.ndarray, lag: int) -> None:
-        # El bloque pasado son las filas 0..T-lag-1 y el presente las lag..T-1: cada `t` solo se
-        # empareja con `t-lag` (anterior), nunca con una fila posterior.
-        self.past = z[: len(z) - lag]
-        self.past_mask = mask[: len(z) - lag]
-        now, now_mask = z[lag:], mask[lag:]
-        self.now_cat = np.concatenate([now, now * now, now_mask], axis=1)
-        self.now_mask = now_mask
-        self.now = now
-        self.length = len(self.past)
-
-
-def _correlation_matrix(
-    blocks: _LagBlocks, shift: int, min_obs: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """`C[i, j] = corr(e_i(t-lag), e_j(t))` por pares completos; `NaN` sin datos o sin varianza.
-
-    Con `shift > 0` el bloque pasado de todas las monedas se desplaza a la vez de forma circular.
-    """
-    past, past_mask = blocks.past, blocks.past_mask
-    if shift:
-        # Desplazamiento circular del pasado: rompe su relacion temporal con el presente y
-        # conserva la dinamica de cada serie y la correlacion contemporanea entre monedas.
-        past = np.roll(past, shift, axis=0)
-        past_mask = np.roll(past_mask, shift, axis=0)
-    n_cols = past.shape[1]
-    from_mask = past_mask.T @ blocks.now_cat
-    sy, syy, n = (from_mask[:, k * n_cols : (k + 1) * n_cols] for k in range(3))
-    sx = past.T @ blocks.now_mask
-    sxx = (past * past).T @ blocks.now_mask
-    sxy = past.T @ blocks.now
-    cov = n * sxy - sx * sy
-    var_x = n * sxx - sx * sx
-    var_y = n * syy - sy * sy
-    valid = (n >= min_obs) & (var_x > _VARIANCE_EPS * n * n) & (var_y > _VARIANCE_EPS * n * n)
-    denominator = np.sqrt(np.where(valid, var_x * var_y, 1.0))
-    corr = np.where(valid, np.clip(cov / denominator, -1.0, 1.0), np.nan)
-    return corr, valid
-
-
-def lagged_cross_correlation(
-    residuals: pd.DataFrame, lag: int, *, min_obs: int = 1000
-) -> np.ndarray:
-    """Matriz N x N con `corr(e_i(t-lag), e_j(t))` por pares completos; `NaN` si no hay datos."""
-    if lag < 1:
-        raise ValueError(f"lag debe ser >= 1: {lag}")
-    if min_obs < 2:
-        raise ValueError(f"min_obs debe ser >= 2: {min_obs}")
-    _check_regular(residuals.index)
-    if len(residuals) <= lag:
-        raise ValueError(f"hay {len(residuals)} filas y el retardo es {lag}")
-    z, mask = _standardize(residuals.to_numpy(dtype="float64"))
-    return _correlation_matrix(_LagBlocks(z, mask, lag), 0, min_obs)[0]
 
 
 def _squared_sums(corr: np.ndarray) -> np.ndarray:
