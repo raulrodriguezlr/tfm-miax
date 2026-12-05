@@ -177,3 +177,43 @@ def lag_sweep(residuals: pd.DataFrame, max_lag: int = 5, *, min_obs: int = 1000)
         symbols=[str(c) for c in residuals.columns],
         lags=np.arange(1, max_lag + 1),
     )
+
+
+def peak_lag(corr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Elige por casilla el retardo de mayor |corr| (ultimo eje): indice y valor con signo.
+
+    Ignora los `NaN`, da -1 y `NaN` si no hay datos y en empate toma el retardo mas corto.
+    """
+    if corr.shape[-1] == 0:
+        raise ValueError("corr no tiene retardos (ultimo eje vacio)")
+    magnitude = np.where(np.isnan(corr), -np.inf, np.abs(corr))
+    # argmax devuelve el primer maximo: el empate se resuelve al retardo mas corto.
+    idx = magnitude.argmax(axis=-1)
+    has_data = ~np.isnan(corr).all(axis=-1)
+    value = np.take_along_axis(corr, idx[..., None], axis=-1)[..., 0]
+    return np.where(has_data, idx, -1), np.where(has_data, value, np.nan)
+
+
+def select_peak_lags(sweep: LagSweep) -> pd.DataFrame:
+    """Una fila por par ordenado i != j con `leader, follower, lag, corr, sign, n_obs` del pico."""
+    n = len(sweep.symbols)
+    idx, value = peak_lag(sweep.corr)
+    safe = np.where(idx >= 0, idx, 0)
+    n_obs = np.take_along_axis(sweep.n_obs, safe[..., None], axis=-1)[..., 0]
+    n_obs = np.where(idx >= 0, n_obs, 0)
+    lag = pd.array(np.where(idx >= 0, sweep.lags[safe], 0).ravel(), dtype="Int64")
+    lag[(idx < 0).ravel()] = pd.NA
+    sign = np.where(np.isnan(value), 0, np.sign(value)).astype("int64")
+    # Orden C de la matriz N x N: leader y luego follower; se descarta la diagonal.
+    off = ~np.eye(n, dtype=bool).ravel()
+    symbols = np.array(sweep.symbols, dtype=object)
+    return pd.DataFrame(
+        {
+            "leader": np.repeat(symbols, n)[off],
+            "follower": np.tile(symbols, n)[off],
+            "lag": lag[off],
+            "corr": value.ravel()[off].astype("float64"),
+            "sign": pd.array(sign.ravel()[off], dtype="Int64"),
+            "n_obs": n_obs.ravel()[off].astype("int64"),
+        }
+    )
