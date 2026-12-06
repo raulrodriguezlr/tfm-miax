@@ -244,7 +244,7 @@ El contrato que evita bloqueos. Si cambias una, **avisas antes, no después**:
 |---|---|
 | Entender el TFM | [README.md](../../README.md) |
 | Las reglas (las carga Claude solo) | [CLAUDE.md](../../CLAUDE.md) |
-| Los 196 tickets | [BACKLOG.md](BACKLOG.md) |
+| Los 220 tickets | [BACKLOG.md](BACKLOG.md) |
 | El proceso de equipo | [WORKFLOW.md](WORKFLOW.md) |
 | Qué hace cada uno ahora | [ESTADO.md](ESTADO.md) |
 | Qué hace cada versión | [CHANGELOG.md](../../CHANGELOG.md) |

@@ -20,7 +20,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | [1. Ingesta](#épica-1--ingesta-de-datos) | 016–032, 197, 198, 211 (+209 exploratorio) | A | Histórico de Binance en local |
 | [2. Panel y preprocesado](#épica-2--panel-y-preprocesado) | 033–046 (+210 exploratorio) | A | Panel limpio de retornos |
 | [3. Residualización](#épica-3--residualización-del-factor-común) | 047–060 | B | Retornos idiosincráticos |
-| [4. Lead-lag](#épica-4--lead-lag-línea-base) | 061–076 (+199 exploratorio) | B | Grafo dirigido con FDR |
+| [4. Lead-lag](#épica-4--lead-lag-línea-base) | 061–076, 217, 228 (+199 exploratorio) | B | Grafo dirigido con FDR |
 | [5. Descubrimiento causal](#épica-5--descubrimiento-causal) | 077–090 | B | Grafo causal con PCMCI |
 | [6. Estabilidad](#épica-6--estabilidad-del-grafo) | 091–100 | B | ¿Aguanta el grafo en el tiempo? |
 | [7. Baselines](#épica-7--baselines-predictivos) | 101–114 | C | Los rivales del GNN |
@@ -164,6 +164,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | MIAX-075 | Tests del estimador de lead-lag con series de retardo conocido | 061, 063 | Detecta un retardo inyectado a propósito |
 | MIAX-076 | Figura de memoria: grafo de lead-lag | 068, 073 | Figura en `reports/figures/` |
 | MIAX-217 | Control de liquidez: ¿la dirección de las aristas se explica por el volumen o por la frecuencia de operaciones? | 066 | Queda medido cuánto lead-lag es solo «el líquido adelanta al ilíquido» |
+| MIAX-228 | p-valor exacto por pareja (`per_pair` con 9.999 desplazamientos) en GPU o con FFT | 064, 115 | Corre en minutos por fold de 12 meses con 40 monedas y coincide con `pooled` dentro de una tolerancia, lo que valida su supuesto de forma común. Nota: la FFT da todos los desplazamientos circulares a la vez |
 | MIAX-199 | [APARCADO, ver Épica 14] [EXPLORATORIO] Lead-lag entre series asíncronas solo en ventanas de solape (Hayashi-Yoshida + FDR) | 069, 065, 210 | Lead-lag cripto ↔ serie externa sin sesgo por huecos, con p-valores corregidos y figura |
 
 ---
