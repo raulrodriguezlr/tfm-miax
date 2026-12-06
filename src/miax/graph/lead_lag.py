@@ -217,3 +217,19 @@ def select_peak_lags(sweep: LagSweep) -> pd.DataFrame:
             "n_obs": n_obs.ravel()[off].astype("int64"),
         }
     )
+
+
+def scale_by_past_volatility(
+    frame: pd.DataFrame, window: int = 60, *, min_periods: int = 30
+) -> pd.DataFrame:
+    """Divide cada valor por la desviacion tipica de los `window` minutos anteriores (0 da `NaN`).
+
+    En un salto brusco de volatilidad ese minuto queda como valor extremo y la calibracion empeora.
+    """
+    if window < 2 or min_periods < 2 or min_periods > window:
+        raise ValueError(
+            f"se requiere 2 <= min_periods <= window: window={window}, min_periods={min_periods}"
+        )
+    # shift(1): la volatilidad de t usa solo t-window..t-1, nunca el minuto actual ni posteriores.
+    vol = frame.rolling(window, min_periods=min_periods).std().shift(1)
+    return frame / vol.where(vol > 0)

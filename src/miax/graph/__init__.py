@@ -6,14 +6,18 @@ from miax.graph.lead_lag import (
     lag_sweep,
     lagged_cross_correlation,
     peak_lag,
+    scale_by_past_volatility,
     select_peak_lags,
 )
+from miax.graph.significance import lead_lag_pvalues
 
 __all__ = [
     "LagSweep",
     "cross_correlation",
     "lag_sweep",
     "lagged_cross_correlation",
+    "lead_lag_pvalues",
     "peak_lag",
+    "scale_by_past_volatility",
     "select_peak_lags",
 ]
