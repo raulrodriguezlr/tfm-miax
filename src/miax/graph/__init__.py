@@ -1,5 +1,6 @@
 """Grafo de lead-lag, PCMCI y estabilidad."""
 
+from miax.graph.fdr import benjamini_hochberg, fdr_table
 from miax.graph.lead_lag import (
     LagSweep,
     correlation_from_sums,
@@ -22,9 +23,11 @@ __all__ = [
     "LagSweep",
     "MethodComparison",
     "PlaceboResult",
+    "benjamini_hochberg",
     "compare_pvalue_methods",
     "correlation_from_sums",
     "cross_correlation",
+    "fdr_table",
     "lag_sweep",
     "lagged_cross_correlation",
     "lead_lag_pvalues",
