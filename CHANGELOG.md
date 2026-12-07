@@ -28,6 +28,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Corrección de contrastes múltiples por FDR sobre la tabla de p-valores del lead-lag (`benjamini_hochberg` y `fdr_table` en `miax.graph.fdr`): cada par ordenado es un contraste, los p `NaN` quedan fuera del recuento y se devuelve `q_value` y `significant` (`q_value <= alpha`). Benjamini-Hochberg por defecto y Benjamini-Yekutieli opcional (MIAX-065)
 - Aristas dirigidas del grafo de lead-lag (`build_edges` en `miax.graph.edges`): de la tabla ya corregida por FDR se queda con los pares significativos y devuelve una fila por arista `source → target` con su retardo, su peso (`|corr|`), el signo aparte y el `q_value`, ordenadas por peso. Conserva las dos direcciones si ambas son significativas y deja el umbral de peso como parámetro explícito apagado (`min_abs_corr=0.0`), que fija MIAX-068 (MIAX-066)
 
+### Añadido · Épica 8 (GNN temporal)
+- Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
+
 ### Añadido · Épica 3 (residualización)
 - Interfaz común `FactorModel` (`fit` solo con train, `transform` y `factors` sin reajustar, mismos símbolos, `NaN` propagado y estado ajustado vigilado contra fugas) y el modelo de referencia `NoFactor`, para intercambiar las definiciones de factor sin tocar el código que las usa (MIAX-047)
 - Factor común = retorno de BTC (`BtcFactor`): beta por OLS en train y residuo `r − β·f` sin alfa, con el residuo de BTC vacío y su retorno disponible como nodo mercado; incluye `ols_betas`, reutilizable por las otras definiciones de factor (MIAX-048)

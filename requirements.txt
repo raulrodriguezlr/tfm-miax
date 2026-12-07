@@ -1,7 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cu126
+--extra-index-url https://download.pytorch.org/whl/cpu
+--find-links https://data.pyg.org/whl/torch-2.12.1+cu126.html
+--find-links https://data.pyg.org/whl/torch-2.12.1+cpu.html
+
 # Entorno del TFM - Python 3.12 (decision D-06 en docs/project/ESTADO.md).
 # Versiones exactas (==), nunca rangos: tests/unit/test_requirements.py lo comprueba.
 # Solo dependencias directas. El congelado completo con transitivas es MIAX-173.
-# Fuera de aqui por ahora: torch y PyTorch Geometric Temporal (MIAX-115), tigramite (MIAX-077).
+# Fuera de aqui por ahora: tigramite (MIAX-077).
 #
 # Instalacion:  pip install -r requirements.txt
 
@@ -31,3 +36,23 @@ ruff==0.16.8
 ipykernel==7.3.0
 # Ejecutar notebooks desde la terminal con `jupyter execute` (notebooks/01-eda, MIAX-214)
 nbclient==0.11.0
+
+# Modelo GNN (MIAX-115)
+# torch 2.12.1 es el ultimo con ruedas de torch-scatter/torch-sparse en data.pyg.org,
+# que PyG Temporal 0.56.2 exige. Windows: cu126 (GPU; funciona tambien sin GPU).
+# Linux/CI: cpu. macOS: sin sufijo. Los sufijos +cu126/+cpu de los pines son los que eligen
+# el indice de PyTorch. Las lineas --extra-index-url y --find-links van al principio.
+torch==2.12.1+cu126; sys_platform == "win32"
+torch==2.12.1+cpu; sys_platform == "linux"
+torch==2.12.1; sys_platform == "darwin"
+torch-scatter==2.1.2+pt212cu126; sys_platform == "win32"
+torch-scatter==2.1.2+pt212cpu; sys_platform == "linux"
+torch-scatter==2.1.2; sys_platform == "darwin"
+torch-sparse==0.6.18+pt212cu126; sys_platform == "win32"
+torch-sparse==0.6.18+pt212cpu; sys_platform == "linux"
+torch-sparse==0.6.18; sys_platform == "darwin"
+torch-geometric==2.8.1
+torch-geometric-temporal==0.56.2
+# Pines que PyG Temporal necesita para instalarse y que pip check no contradiga
+decorator==4.4.2
+cython==3.3.2

@@ -42,6 +42,8 @@ python scripts/dev/check_setup.py
 
 Te va a decir qué te falta. Arréglalo antes de seguir.
 
+`requirements.txt` instala PyTorch con soporte de GPU en Windows (`cu126`, también funciona sin GPU), la versión CPU en Linux y la estándar en macOS (MIAX-115). En macOS solo existe rueda de torch 2.12.1 para Apple Silicon (arm64, macOS 14 o superior): un Mac Intel no resuelve la instalación.
+
 ### 2.2. Instalar las skills obligatorias
 
 ```bash
