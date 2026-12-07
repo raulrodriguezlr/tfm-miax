@@ -570,13 +570,14 @@ def _fake_result() -> SignalResult:
 
 
 def test_registry_has_all_subcommands() -> None:
-    """El registro incluye `beta-study`, `idio-signal`, `loo-factor`, `market-lag` y el de 056."""
+    """El registro incluye los cinco subcomandos previos y `prune-study`."""
     assert set(cli._COMMANDS) == {
         "beta-study",
         "idio-signal",
         "loo-factor",
         "market-lag",
         "factor-sensitivity",
+        "prune-study",
     }
 
 
