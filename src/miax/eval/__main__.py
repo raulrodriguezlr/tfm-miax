@@ -1,4 +1,7 @@
-"""CLI de la evaluacion: subcomandos `beta-study`, `idio-signal`, `loo-factor` y `market-lag`."""
+"""CLI de la evaluacion: un subcomando por estudio.
+
+Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag` y `factor-sensitivity`.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +16,11 @@ from miax.eval.beta_study import (
     compare_schemes,
     fold_windows,
     write_tables,
+)
+from miax.eval.factor_sensitivity import (
+    SENSITIVITY_MAKERS,
+    study_factor_sensitivity,
+    write_factor_sensitivity_tables,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
@@ -96,6 +104,20 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
     )
     loo.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    sens = subparsers.add_parser(
+        "factor-sensitivity",
+        description="Sensibilidad del grafo de lead-lag al factor con el que se residualiza.",
+    )
+    sens.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    sens.add_argument(
+        "--reference", default="mean", help="Factor de referencia (por defecto mean)."
+    )
+    sens.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
     lag = subparsers.add_parser(
         "market-lag",
         description="Residuo con y sin el retraso respecto al mercado, y si sigue la senal.",
@@ -208,6 +230,34 @@ def _run_loo_factor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_factor_sensitivity(args: argparse.Namespace) -> int:
+    """Subcomando `factor-sensitivity`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if args.reference not in SENSITIVITY_MAKERS:
+        logger.error(
+            "Referencia no valida %r; opciones: %s", args.reference, ", ".join(SENSITIVITY_MAKERS)
+        )
+        return 2
+    try:
+        result = study_factor_sensitivity(
+            args.tests, reference=args.reference, rebuild=args.rebuild
+        )
+        write_factor_sensitivity_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de sensibilidad al factor: %s", exc)
+        return 1
+    logger.info("Resumen de sensibilidad (mediana entre folds):\n%s", result.summary.to_string())
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -248,6 +298,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
     "idio-signal": _run_idio_signal,
     "loo-factor": _run_loo_factor,
+    "factor-sensitivity": _run_factor_sensitivity,
     "market-lag": _run_market_lag,
 }
 
