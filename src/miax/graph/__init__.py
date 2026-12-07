@@ -3,6 +3,7 @@
 from miax.graph.fdr import benjamini_hochberg, fdr_table
 from miax.graph.lead_lag import (
     LagSweep,
+    correlation_from_sums,
     cross_correlation,
     lag_sweep,
     lagged_cross_correlation,
@@ -10,17 +11,28 @@ from miax.graph.lead_lag import (
     scale_by_past_volatility,
     select_peak_lags,
 )
-from miax.graph.significance import lead_lag_pvalues
+from miax.graph.significance import (
+    MethodComparison,
+    PlaceboResult,
+    compare_pvalue_methods,
+    lead_lag_pvalues,
+    placebo_calibration,
+)
 
 __all__ = [
     "LagSweep",
+    "MethodComparison",
+    "PlaceboResult",
     "benjamini_hochberg",
+    "compare_pvalue_methods",
+    "correlation_from_sums",
     "cross_correlation",
     "fdr_table",
     "lag_sweep",
     "lagged_cross_correlation",
     "lead_lag_pvalues",
     "peak_lag",
+    "placebo_calibration",
     "scale_by_past_volatility",
     "select_peak_lags",
 ]

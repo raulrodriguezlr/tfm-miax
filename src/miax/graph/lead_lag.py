@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -70,6 +71,19 @@ def lagged_correlation_matrix(
     sx = past.T @ blocks.now_mask
     sxx = (past * past).T @ blocks.now_mask
     sxy = past.T @ blocks.now
+    return correlation_from_sums(n, sx, sxx, sy, syy, sxy, min_obs)
+
+
+def correlation_from_sums(
+    n: np.ndarray,
+    sx: np.ndarray,
+    sxx: np.ndarray,
+    sy: np.ndarray,
+    syy: np.ndarray,
+    sxy: np.ndarray,
+    min_obs: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Correlacion y mascara de validez desde las sumas por pares completos (cualquier forma)."""
     cov = n * sxy - sx * sy
     var_x = n * sxx - sx * sx
     var_y = n * syy - sy * sy
@@ -151,31 +165,52 @@ class LagSweep:
         )
 
 
-def lag_sweep(residuals: pd.DataFrame, max_lag: int = 5, *, min_obs: int = 1000) -> LagSweep:
-    """Correlacion con retardo 1..max_lag de todos los pares; la diagonal se conserva."""
-    if max_lag < 1:
-        raise ValueError(f"max_lag debe ser >= 1: {max_lag}")
+def lag_sweep(
+    residuals: pd.DataFrame,
+    max_lag: int = 5,
+    *,
+    min_obs: int = 1000,
+    lags: Sequence[int] | None = None,
+) -> LagSweep:
+    """Correlacion con retardo 1..max_lag (o `lags`) de todos los pares; la diagonal se conserva."""
+    if lags is None:
+        if max_lag < 1:
+            raise ValueError(f"max_lag debe ser >= 1: {max_lag}")
+        lag_values = np.arange(1, max_lag + 1)
+    else:
+        raw = list(lags)
+        lag_values = np.asarray(raw)
+        if (
+            lag_values.ndim != 1
+            or lag_values.size == 0
+            or lag_values.dtype.kind not in "iu"
+            or lag_values[0] < 1
+        ):
+            raise ValueError(f"lags debe ser una lista de enteros >= 1: {raw}")
+        if (np.diff(lag_values) <= 0).any():
+            raise ValueError(f"lags debe ser estrictamente creciente: {raw}")
+    top = int(lag_values[-1])
     if min_obs < 2:
         raise ValueError(f"min_obs debe ser >= 2: {min_obs}")
     if residuals.columns.has_duplicates:
         raise ValueError("los residuos tienen columnas duplicadas")
     check_regular_index(residuals.index)
-    if len(residuals) <= max_lag:
-        raise ValueError(f"hay {len(residuals)} filas y el retardo maximo es {max_lag}")
+    if len(residuals) <= top:
+        raise ValueError(f"hay {len(residuals)} filas y el retardo maximo es {top}")
     z, mask = standardize(residuals.to_numpy(dtype="float64"))
     n = z.shape[1]
-    corr = np.empty((n, n, max_lag))
-    n_obs = np.empty((n, n, max_lag), dtype="int64")
+    corr = np.empty((n, n, lag_values.size))
+    n_obs = np.empty((n, n, lag_values.size), dtype="int64")
     # Cada `t` solo se empareja con `t-l` (pasado); se llama dentro de cada fold con train (D-05).
-    for k in range(max_lag):
-        blocks = LagBlocks(z, mask, k + 1)
+    for k, lag in enumerate(lag_values):
+        blocks = LagBlocks(z, mask, int(lag))
         corr[:, :, k] = lagged_correlation_matrix(blocks, 0, min_obs)[0]
         n_obs[:, :, k] = pair_counts(blocks)
     return LagSweep(
         corr=corr,
         n_obs=n_obs,
         symbols=[str(c) for c in residuals.columns],
-        lags=np.arange(1, max_lag + 1),
+        lags=lag_values,
     )
 
 
