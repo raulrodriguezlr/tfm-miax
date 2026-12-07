@@ -570,8 +570,14 @@ def _fake_result() -> SignalResult:
 
 
 def test_registry_has_all_subcommands() -> None:
-    """El registro incluye `beta-study`, `idio-signal`, `loo-factor` y `market-lag`."""
-    assert set(cli._COMMANDS) == {"beta-study", "idio-signal", "loo-factor", "market-lag"}
+    """El registro incluye `beta-study`, `idio-signal`, `loo-factor`, `market-lag` y el de 056."""
+    assert set(cli._COMMANDS) == {
+        "beta-study",
+        "idio-signal",
+        "loo-factor",
+        "market-lag",
+        "factor-sensitivity",
+    }
 
 
 def test_cli_idio_signal_is_a_thin_layer(monkeypatch: pytest.MonkeyPatch) -> None:
