@@ -71,6 +71,19 @@ def lagged_correlation_matrix(
     sx = past.T @ blocks.now_mask
     sxx = (past * past).T @ blocks.now_mask
     sxy = past.T @ blocks.now
+    return correlation_from_sums(n, sx, sxx, sy, syy, sxy, min_obs)
+
+
+def correlation_from_sums(
+    n: np.ndarray,
+    sx: np.ndarray,
+    sxx: np.ndarray,
+    sy: np.ndarray,
+    syy: np.ndarray,
+    sxy: np.ndarray,
+    min_obs: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Correlacion y mascara de validez desde las sumas por pares completos (cualquier forma)."""
     cov = n * sxy - sx * sy
     var_x = n * sxx - sx * sx
     var_y = n * syy - sy * sy

@@ -14,6 +14,7 @@ from miax.graph import (
     scale_by_past_volatility,
     select_peak_lags,
 )
+from miax.graph.lead_lag import LagBlocks, standardize
 from miax.graph.significance import null_shifts
 from tests.unit.leakage import perturb_after
 
@@ -464,3 +465,202 @@ def test_circular_distance_from_zero_far_lags() -> None:
             length = n_rows - lag
             r = shifts % length
             assert (np.minimum(r, length - r) >= lo).all()
+
+
+def _engine_blocks(lags: tuple[int, ...], n: int = 700) -> tuple[list[LagBlocks], int]:
+    """Bloques con huecos NaN, una moneda constante y una vacia, para comparar motores."""
+    frame = _iid_panel(3, n=n, k=6)
+    frame.iloc[100:130, 0] = np.nan
+    frame = frame.mask(np.random.default_rng(4).random(frame.shape) < 0.03)
+    frame["C4"] = 1.0
+    frame["C5"] = np.nan
+    z, mask = standardize(frame.to_numpy(dtype="float64"))
+    return [LagBlocks(z, mask, lag) for lag in lags], frame.shape[1]
+
+
+@pytest.mark.parametrize("pair_block", [1, 4, 8])
+def test_fft_null_equals_direct_null(pair_block: int) -> None:
+    """El nulo por FFT coincide con el directo (1e-9), con retardos cercanos y lejanos."""
+    from miax.graph.significance import _null_peaks, _null_peaks_fft
+
+    blocks, n = _engine_blocks((1, 2, 5, 61, 65))
+    shifts = null_shifts(700, 65, 25, min_shift_rows=100, seed=2)
+    direct = _null_peaks(blocks, shifts, n, 50)
+    fast = _null_peaks_fft(blocks, shifts, n, 50, pair_block)
+    assert np.isnan(direct).any() and np.isfinite(direct).any()
+    np.testing.assert_array_equal(np.isnan(fast), np.isnan(direct))
+    np.testing.assert_allclose(fast, direct, atol=1e-9, equal_nan=True)
+
+
+def test_fft_shift_sign_convention_matches_roll() -> None:
+    """Cada desfase s de la FFT equivale a `np.roll(past, s)` en la suma cruzada."""
+    from scipy import fft as scipy_fft
+
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal(11), rng.standard_normal(11)
+    r = scipy_fft.irfft(np.conj(scipy_fft.rfft(x)) * scipy_fft.rfft(y), n=11)
+    for s in range(11):
+        assert r[s] == pytest.approx(float(np.roll(x, s) @ y))
+
+
+@pytest.mark.parametrize("method", ["pooled", "per_pair"])
+def test_engine_fft_gives_same_pvalues(method: str) -> None:
+    """`engine="fft"` y `"direct"` dan la misma tabla (p, escala y conteos)."""
+    frame = _ar1_panel(9, n=3000)
+    kw = {**KW, "n_shifts": 30, "method": method}
+    direct = lead_lag_pvalues(frame, **kw)
+    fast = lead_lag_pvalues(frame, engine="fft", **kw)
+    pd.testing.assert_frame_equal(direct, fast, rtol=1e-8, atol=1e-10)
+
+
+def test_engine_unknown_raises() -> None:
+    """Un motor desconocido da `ValueError`."""
+    with pytest.raises(ValueError, match="engine"):
+        lead_lag_pvalues(_ar1_panel(8, n=3000), engine="gpu", **KW)
+
+
+def test_compare_pvalue_methods_on_linked_panel() -> None:
+    """Con enlaces, `pooled` y exacto coinciden dentro de la tolerancia."""
+    from miax.graph import compare_pvalue_methods
+
+    res = compare_pvalue_methods(
+        _linked_panel(n=4000),
+        n_shifts_exact=499,
+        n_shifts_pooled=199,
+        min_shift_rows=200,
+        min_obs=100,
+        vol_window=None,
+    )
+    assert res.passed and res.spearman >= 0.9
+    assert list(res.table.columns) == ["leader", "follower", "p_pooled", "p_exact"]
+    assert len(res.table) == 56
+    assert 0 <= res.fraction_01_exact <= res.fraction_05_exact <= 1
+    strict = compare_pvalue_methods(
+        _linked_panel(n=4000),
+        n_shifts_exact=499,
+        min_spearman=1.0,
+        max_fraction_gap=0.0,
+        min_shift_rows=200,
+        min_obs=100,
+        vol_window=None,
+    )
+    # Con 499 vs 199 desfases la concordancia no es exacta: el umbral estricto no se cumple.
+    assert strict.spearman < 1.0
+    assert strict.passed is False
+    assert strict.min_spearman == 1.0 and strict.max_fraction_gap == 0.0
+
+
+CMP_KW = {"min_shift_rows": 200, "min_obs": 100, "vol_window": None}
+
+
+def test_pair_block_invalid_raises() -> None:
+    """`pair_block < 1` da ValueError en el nulo FFT y en `lead_lag_pvalues`."""
+    from miax.graph.significance import _null_peaks_fft
+
+    blocks, n = _engine_blocks((1, 2))
+    shifts = null_shifts(700, 2, 5, min_shift_rows=100, seed=2)
+    with pytest.raises(ValueError, match="pair_block"):
+        _null_peaks_fft(blocks, shifts, n, 50, 0)
+    with pytest.raises(ValueError, match="pair_block"):
+        lead_lag_pvalues(_iid_panel(8, n=3000, k=3), engine="fft", pair_block=0, **KW)
+
+
+def test_placebo_unknown_engine_raises() -> None:
+    """Un motor invalido en el placebo da ValueError."""
+    with pytest.raises(ValueError, match="engine"):
+        placebo_calibration(_far_link_panel(2), engine="gpu", **PLACEBO_KW)
+
+
+def test_placebo_fft_equals_direct() -> None:
+    """El placebo con `engine="fft"` da la misma fraccion y tabla que con `"direct"`."""
+    frame = _far_link_panel(63, n=4000, n_followers=3)
+    kw = {**PLACEBO_KW, "n_shifts": 30}
+    direct = placebo_calibration(frame, engine="direct", **kw)
+    fast = placebo_calibration(frame, engine="fft", **kw)
+    assert direct.fraction == fast.fraction and direct.n_pairs == fast.n_pairs
+    assert direct.passed == fast.passed
+    pd.testing.assert_frame_equal(direct.table, fast.table, rtol=1e-8, atol=1e-10)
+
+
+@pytest.mark.parametrize("method", ["pooled", "per_pair"])
+def test_no_lookahead_pvalues_fft_engine(method: str) -> None:
+    """Con `engine="fft"` perturbar el futuro no cambia lo calculado sobre el pasado."""
+    frame = _linked_panel(n=3000)
+    kw = {**KW, "n_shifts": 30, "engine": "fft", "method": method}
+    bad = perturb_after(frame, frame.index[2000])
+    assert not bad.equals(frame)
+    before = lead_lag_pvalues(frame.iloc[:2000], **kw)
+    after = lead_lag_pvalues(bad.iloc[:2000], **kw)
+    pd.testing.assert_frame_equal(before, after, check_exact=True)
+    # Control: con el futuro incluido el resultado si cambia.
+    assert not lead_lag_pvalues(bad, **kw)["p_value"].equals(
+        lead_lag_pvalues(frame, **kw)["p_value"]
+    )
+
+
+def test_no_lookahead_compare_pvalue_methods() -> None:
+    """Perturbar el futuro no cambia la comparacion calculada sobre el pasado."""
+    from miax.graph import compare_pvalue_methods
+
+    frame = _linked_panel(n=3000)
+    kw = {"n_shifts_exact": 40, "n_shifts_pooled": 20, **CMP_KW}
+    bad = perturb_after(frame, frame.index[2000])
+    assert not bad.equals(frame)
+    before = compare_pvalue_methods(frame.iloc[:2000], **kw)
+    after = compare_pvalue_methods(bad.iloc[:2000], **kw)
+    pd.testing.assert_frame_equal(before.table, after.table, check_exact=True)
+    assert before.spearman == after.spearman
+    assert before.n_agree_01 == after.n_agree_01
+    # Control: con el futuro incluido la tabla si cambia.
+    full = compare_pvalue_methods(bad, **kw)
+    assert not full.table["p_exact"].equals(compare_pvalue_methods(frame, **kw).table["p_exact"])
+
+
+def test_compare_pvalue_methods_errors() -> None:
+    """Umbrales fuera de rango y menos de 3 pares comparables dan ValueError."""
+    from miax.graph import compare_pvalue_methods
+
+    frame = _iid_panel(61, n=3000, k=4)
+    kw = {"n_shifts_exact": 20, "n_shifts_pooled": 20, **CMP_KW}
+    for bad_kw in ({"min_spearman": 1.5}, {"min_spearman": -1.5}, {"max_fraction_gap": -0.1}):
+        with pytest.raises(ValueError):
+            compare_pvalue_methods(frame, **bad_kw, **kw)
+    with pytest.raises(ValueError, match="comparar"):
+        compare_pvalue_methods(frame[["C0", "C1"]], **kw)
+
+
+def test_compare_pvalue_methods_agree_counts_match_pairs() -> None:
+    """n_agree_01 + n_disagree_01 es el numero de pares comparados (sin los NaN)."""
+    from miax.graph import compare_pvalue_methods
+
+    frame = _iid_panel(62, n=3000, k=5)
+    frame["C4"] = np.nan
+    res = compare_pvalue_methods(frame, n_shifts_exact=60, n_shifts_pooled=40, **CMP_KW)
+    both = res.table.dropna(subset=["p_pooled", "p_exact"])
+    assert len(both) == 12 and len(res.table) == 20
+    assert res.n_agree_01 + res.n_disagree_01 == len(both)
+    expected = int(((both["p_pooled"] < 0.01) != (both["p_exact"] < 0.01)).sum())
+    assert res.n_disagree_01 == expected
+
+
+def test_correlation_from_sums_by_hand() -> None:
+    """Correlacion +1 y -1 a mano; n < min_obs o varianza 0 dan NaN y mascara falsa."""
+    from miax.graph.lead_lag import correlation_from_sums
+
+    x = np.array([1.0, 2.0, 3.0, 4.0])
+
+    def sums(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, ...]:
+        return tuple(np.array(v) for v in (len(a), a.sum(), a @ a, b.sum(), b @ b, a @ b))
+
+    corr, valid = correlation_from_sums(*sums(x, 2 * x), 4)
+    assert valid and corr == pytest.approx(1.0)
+    corr, valid = correlation_from_sums(*sums(x, 10 - x), 4)
+    assert valid and corr == pytest.approx(-1.0)
+    # Caso no trivial contra `np.corrcoef`.
+    y = np.array([1.0, 3.0, 2.0, 5.0])
+    corr, _ = correlation_from_sums(*sums(x, y), 4)
+    assert corr == pytest.approx(np.corrcoef(x, y)[0, 1])
+    corr, valid = correlation_from_sums(*sums(x, 2 * x), 5)
+    assert np.isnan(corr) and not valid
+    corr, valid = correlation_from_sums(*sums(x, np.ones(4)), 4)
+    assert np.isnan(corr) and not valid
