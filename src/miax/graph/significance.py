@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import time
 import warnings
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -96,11 +98,12 @@ def lead_lag_pvalues(
     min_obs: int = 1000,
     vol_window: int | None = 60,
     vol_min_periods: int | None = None,
+    lags: Sequence[int] | None = None,
 ) -> pd.DataFrame:
     """Tabla de `select_peak_lags` con el p-valor de cada par por desplazamiento circular.
 
     Cada desfase pasa por el mismo `peak_lag` y con `vol_window` la serie se escala antes por su
-    volatilidad pasada (`vol_min_periods` None: `min(30, vol_window)`).
+    volatilidad pasada (`vol_min_periods` None: `min(30, vol_window)`). `lags` None usa 1..max_lag.
     """
     if method not in ("pooled", "per_pair"):
         raise ValueError(f"method debe ser 'pooled' o 'per_pair': {method!r}")
@@ -112,16 +115,16 @@ def lead_lag_pvalues(
         min_periods = min(30, vol_window) if vol_min_periods is None else vol_min_periods
         residuals = scale_by_past_volatility(residuals, vol_window, min_periods=min_periods)
     # Validaciones de entrada y observado: las mismas que `lag_sweep` + `select_peak_lags`.
-    sweep = lag_sweep(residuals, max_lag, min_obs=min_obs)
+    sweep = lag_sweep(residuals, max_lag, min_obs=min_obs, lags=lags)
     table = select_peak_lags(sweep)
 
     n = len(sweep.symbols)
     z, mask = standardize(residuals.to_numpy(dtype="float64"))
-    blocks = [LagBlocks(z, mask, lag) for lag in sweep.lags]
+    blocks = [LagBlocks(z, mask, int(lag)) for lag in sweep.lags]
     # Los desfases solo dependen de `seed` y del tamano, no de los valores; se llama con el train
     # de cada fold (D-05), asi que el nulo no ve el test.
     shifts = null_shifts(
-        len(residuals), max_lag, n_shifts, min_shift_rows=min_shift_rows, seed=seed
+        len(residuals), int(sweep.lags.max()), n_shifts, min_shift_rows=min_shift_rows, seed=seed
     )
     null = _null_peaks(blocks, shifts, n, min_obs)
 
@@ -147,3 +150,72 @@ def lead_lag_pvalues(
         time.perf_counter() - start,
     )
     return table
+
+
+@dataclass(frozen=True)
+class PlaceboResult:
+    """Calibracion del p-valor en retardos sin lead-lag esperable (MIAX-229)."""
+
+    fraction: float
+    n_pairs: int
+    alpha: float
+    max_fraction: float
+    passed: bool
+    table: pd.DataFrame
+
+
+def placebo_calibration(
+    residuals: pd.DataFrame,
+    lags: Sequence[int] = (61, 62, 63, 64, 65),
+    *,
+    alpha: float = 0.05,
+    max_fraction: float = 0.10,
+    n_shifts: int = 199,
+    method: Method = "pooled",
+    min_shift_rows: int = 1440,
+    seed: int = 64,
+    min_obs: int = 1000,
+    vol_window: int | None = 60,
+    vol_min_periods: int | None = None,
+) -> PlaceboResult:
+    """Fraccion de pares con p < alpha en retardos lejanos, donde no debe haber lead-lag.
+
+    Avisa por log si supera `max_fraction` (el p-valor sale demasiado optimista); no lanza error.
+    """
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha debe estar en (0, 1): {alpha}")
+    if not 0 < max_fraction < 1:
+        raise ValueError(f"max_fraction debe estar en (0, 1): {max_fraction}")
+    # Mismos pasos que el estudio real pero con retardos lejanos: sin lectura del futuro.
+    table = lead_lag_pvalues(
+        residuals,
+        n_shifts=n_shifts,
+        method=method,
+        min_shift_rows=min_shift_rows,
+        seed=seed,
+        min_obs=min_obs,
+        vol_window=vol_window,
+        vol_min_periods=vol_min_periods,
+        lags=lags,
+    )
+    p = table["p_value"].to_numpy()
+    p = p[np.isfinite(p)]
+    if p.size == 0:
+        raise ValueError("ningun par tiene p-valor finito: no se puede calibrar")
+    fraction = float((p < alpha).mean())
+    passed = fraction <= max_fraction
+    if not passed:
+        log.warning(
+            "placebo de calibracion fuera de umbral: %.1f %% de pares con p < %g (maximo %.1f %%)",
+            100 * fraction,
+            alpha,
+            100 * max_fraction,
+        )
+    return PlaceboResult(
+        fraction=fraction,
+        n_pairs=int(p.size),
+        alpha=alpha,
+        max_fraction=max_fraction,
+        passed=passed,
+        table=table,
+    )
