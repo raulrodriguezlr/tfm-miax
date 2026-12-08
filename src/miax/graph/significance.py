@@ -30,6 +30,9 @@ log = get_logger(__name__)
 Method = Literal["pooled", "per_pair"]
 Engine = Literal["direct", "fft"]
 
+DEFAULT_VOL_WINDOW = 60  # ventana por defecto del escalado por volatilidad pasada
+DEFAULT_VOL_MIN_PERIODS = 30  # minimo de minutos para escalar (se recorta a la ventana)
+
 # Sumas (n, sx, sxx, sy, syy, sxy) como (serie pasada, presente): 0 mascara, 1 valor, 2 valor^2.
 _FFT_TERMS = ((0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 1))
 
@@ -142,7 +145,7 @@ def lead_lag_pvalues(
     min_shift_rows: int = 1440,
     seed: int = 64,
     min_obs: int = 1000,
-    vol_window: int | None = 60,
+    vol_window: int | None = DEFAULT_VOL_WINDOW,
     vol_min_periods: int | None = None,
     lags: Sequence[int] | None = None,
     engine: Engine = "direct",
@@ -163,7 +166,9 @@ def lead_lag_pvalues(
     start = time.perf_counter()
     if vol_window is not None:
         # Escalado causal (solo minutos anteriores); observado y nulo parten de la misma serie.
-        min_periods = min(30, vol_window) if vol_min_periods is None else vol_min_periods
+        min_periods = (
+            min(DEFAULT_VOL_MIN_PERIODS, vol_window) if vol_min_periods is None else vol_min_periods
+        )
         residuals = scale_by_past_volatility(residuals, vol_window, min_periods=min_periods)
     # Validaciones de entrada y observado: las mismas que `lag_sweep` + `select_peak_lags`.
     sweep = lag_sweep(residuals, max_lag, min_obs=min_obs, lags=lags)

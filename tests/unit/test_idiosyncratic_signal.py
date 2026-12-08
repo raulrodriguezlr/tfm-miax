@@ -578,6 +578,7 @@ def test_registry_has_all_subcommands() -> None:
         "market-lag",
         "factor-sensitivity",
         "prune-study",
+        "epps-control",
     }
 
 
