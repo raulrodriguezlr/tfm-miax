@@ -86,6 +86,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | MIAX-211 | Descargar las velas 1m de los pares nuevos de los tres universos (trimestral, semestral y anual), con su calentamiento | 198 | `coverage --universe` no muestra ningún par del universo sin caché; el zip compartido se regenera |
 | MIAX-209 | [APARCADO, ver Épica 14] [EXPLORATORIO] Adaptador de ingesta de una fuente externa no cripto (p. ej. Polymarket 5m), con el mismo contrato que las klines | 016, 020 | Una serie externa se descarga, se cachea en Parquet y se relee como un símbolo de Binance |
 | MIAX-212 | Excluir del universo los pares que no cotizan al cierre de su ventana de volumen | 198, 211 | Los tres universos regenerados no tienen ningún par-periodo sin velas salvo los que dejan de cotizar ya dentro del periodo |
+| MIAX-230 | [FIX] La caché cubre los 12 meses de train de cada fold: calentamiento de `sync` a 366 días y aviso en `load_fold` al descartar por falta de descarga (incidencia de CLAUDE.md §11) | 211 | Con la caché resincronizada, ningún fold de D-37 descarta una moneda que ya cotizaba al empezar su train por no tener datos en la caché, y si ocurre queda en el log |
 
 ---
 

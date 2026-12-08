@@ -15,6 +15,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Corregido · Épica 1 (ingesta)
+- La caché de velas cubre el año de entrenamiento de cada fold: `sync` baja por defecto 373 días antes del primer periodo de cada moneda (antes 7), y `load_fold` avisa cuando descarta una moneda que ya cotizaba porque falta su historia en la caché, en vez de quitarla en silencio. Hay que volver a sincronizar la caché (MIAX-230)
+
 ### Añadido · Memoria
 - Plantilla oficial de la memoria del TFM del Instituto BME en `docs/memoria/` (documento principal, clase, un fichero por capítulo, declaración de uso de IA, figuras y bibliografía), sin rellenar, para ir escribiendo la memoria capítulo a capítulo (sin ticket)
 
