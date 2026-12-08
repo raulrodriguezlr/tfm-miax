@@ -13,7 +13,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import TABLES_DIR, load_fold, project_fixed
+from miax.eval.beta_study import TABLES_DIR, FoldData, load_fold, project_fixed
 from miax.eval.loo_factor import DEFAULT_TESTS
 from miax.features.factor import FactorModel
 from miax.features.factor_btc import BtcFactor
@@ -163,6 +163,41 @@ def _summarize(
     return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
 
 
+class FactorFitError(ValueError):
+    """El factor no se pudo ajustar en el train de un fold."""
+
+
+def fold_edges(
+    fold: FoldData,
+    make_model: Callable[[], FactorModel],
+    *,
+    alpha: float = 0.05,
+    fdr_method: str = "bh",
+    min_abs_corr: float = 0.0,
+    max_lag: int = 5,
+    n_shifts: int = 199,
+    min_obs: int = 1000,
+    min_shift_rows: int = 1440,
+) -> pd.DataFrame:
+    """Aristas de lead-lag de un fold con los residuos de un factor; ValueError si algo falla."""
+    # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
+    # sin reajustar (D-03): los residuos de test no ven nada posterior al ajuste.
+    fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
+    if fit.n_failed:
+        raise FactorFitError("ajuste del factor fallido")
+    table = lead_lag_pvalues(
+        fit.residuals,
+        max_lag=max_lag,
+        n_shifts=n_shifts,
+        min_obs=min_obs,
+        min_shift_rows=min_shift_rows,
+    )
+    return build_edges(
+        fdr_table(table, alpha, method=fdr_method),  # type: ignore[arg-type]
+        min_abs_corr=min_abs_corr,
+    )
+
+
 def study_factor_sensitivity(
     tests: Sequence[str] = DEFAULT_TESTS,
     *,
@@ -233,24 +268,20 @@ def study_factor_sensitivity(
         graphs: dict[str, pd.DataFrame] = {}
         errors: dict[str, str] = {}
         for name, make_model in chosen.items():
-            # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
-            # sin reajustar (D-03): los residuos de test no ven nada posterior al ajuste.
-            fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
-            if fit.n_failed:
-                errors[name] = "ajuste del factor fallido"
-                continue
             try:
-                table = lead_lag_pvalues(
-                    fit.residuals,
+                graphs[name] = fold_edges(
+                    fold,
+                    make_model,
+                    alpha=alpha,
+                    fdr_method=fdr_method,
+                    min_abs_corr=min_abs_corr,
                     max_lag=max_lag,
                     n_shifts=n_shifts,
                     min_obs=min_obs,
                     min_shift_rows=min_shift_rows,
                 )
-                graphs[name] = build_edges(
-                    fdr_table(table, alpha, method=fdr_method),  # type: ignore[arg-type]
-                    min_abs_corr=min_abs_corr,
-                )
+            except FactorFitError as exc:
+                errors[name] = str(exc)
             except ValueError as exc:
                 errors[name] = str(exc)
                 logger.warning("Fold %s %s sin grafo: %s", fold.label, name, exc)

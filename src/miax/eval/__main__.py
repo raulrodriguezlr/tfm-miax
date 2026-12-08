@@ -1,6 +1,7 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
-Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag` y `factor-sensitivity`.
+Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity` y
+`prune-study`.
 """
 
 from __future__ import annotations
@@ -25,6 +26,15 @@ from miax.eval.factor_sensitivity import (
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
+from miax.eval.prune_study import (
+    CALIBRATION_TESTS,
+    DEFAULT_MAX_DENSITY,
+    DEFAULT_MIN_IN_COVERAGE,
+    choose_pruning,
+    study_pruning,
+    summarize_pruning,
+    write_pruning_tables,
+)
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -118,6 +128,32 @@ def _build_parser() -> argparse.ArgumentParser:
         "--reference", default="mean", help="Factor de referencia (por defecto mean)."
     )
     sens.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    prune = subparsers.add_parser(
+        "prune-study",
+        description="Calibra la poda del grafo (suelo de peso y maximo de entrantes) sin D-37.",
+    )
+    prune.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(CALIBRATION_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2022T1 a 2022T4).",
+    )
+    prune.add_argument("--prefix", default="calibration", help="Prefijo de las tablas de salida.")
+    prune.add_argument(
+        "--max-density",
+        type=float,
+        default=DEFAULT_MAX_DENSITY,
+        help="Densidad maxima de la regla de eleccion.",
+    )
+    prune.add_argument(
+        "--min-in-coverage",
+        type=float,
+        default=DEFAULT_MIN_IN_COVERAGE,
+        help="Cobertura minima de nodos con algun entrante en la regla de eleccion.",
+    )
+    prune.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
     lag = subparsers.add_parser(
         "market-lag",
         description="Residuo con y sin el retraso respecto al mercado, y si sigue la senal.",
@@ -258,6 +294,41 @@ def _run_factor_sensitivity(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_prune_study(args: argparse.Namespace) -> int:
+    """Subcomando `prune-study`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or not 0 < args.max_density <= 1 or not 0 <= args.min_in_coverage <= 1:
+        logger.error("Hacen falta trimestres, --max-density en (0, 1], --min-in-coverage en [0, 1]")
+        return 2
+    if not args.prefix or any(c in args.prefix for c in "/\\"):
+        logger.error("--prefix debe ser un nombre sin separadores de ruta")
+        return 2
+    try:
+        folds = study_pruning(args.tests, rebuild=args.rebuild)
+        summary = summarize_pruning(folds)
+        write_pruning_tables(folds, summary, prefix=args.prefix)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de poda: %s", exc)
+        return 1
+    logger.info("Resumen de poda (mediana entre folds):\n%s", summary.to_string())
+    chosen = choose_pruning(
+        folds, max_density=args.max_density, min_in_coverage=args.min_in_coverage
+    )
+    if chosen is None:
+        logger.info("Ninguna combinacion de poda cumple la regla de eleccion")
+    else:
+        logger.info("Poda elegida:\n%s", chosen.to_string())
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -300,6 +371,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "loo-factor": _run_loo_factor,
     "factor-sensitivity": _run_factor_sensitivity,
     "market-lag": _run_market_lag,
+    "prune-study": _run_prune_study,
 }
 
 

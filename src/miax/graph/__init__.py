@@ -13,6 +13,7 @@ from miax.graph.lead_lag import (
     scale_by_past_volatility,
     select_peak_lags,
 )
+from miax.graph.prune import DEFAULT_MAX_IN_DEGREE, DEFAULT_MIN_ABS_CORR, prune_edges
 from miax.graph.significance import (
     MethodComparison,
     PlaceboResult,
@@ -22,6 +23,8 @@ from miax.graph.significance import (
 )
 
 __all__ = [
+    "DEFAULT_MAX_IN_DEGREE",
+    "DEFAULT_MIN_ABS_CORR",
     "LagSweep",
     "MethodComparison",
     "PlaceboResult",
@@ -38,6 +41,7 @@ __all__ = [
     "lead_lag_pvalues",
     "peak_lag",
     "placebo_calibration",
+    "prune_edges",
     "scale_by_past_volatility",
     "select_peak_lags",
 ]
