@@ -446,7 +446,7 @@ El tribunal lee castellano y el equipo también. Lo único en inglés es lo que 
   | 228, 229 | validación de `pooled` frente al exacto | D-51 |
   | 065, 066 | humos de FDR y de aristas | D-52, D-53, **D-54** (referencia: 24 monedas, 552 pares, BH 292) |
   | 056 | sensibilidad al factor | D-56 (insensible entre factores de mercado) |
-  | 068 | calibración de la poda con 2022 y descripción de los 12 folds | **valores por defecto de `prune_edges`** (suelo 0,015 y 8 entrantes) |
+  | 068 | calibración de la poda con 2022 y descripción de los 12 folds | **valores por defecto de `prune_edges`** (eran suelo 0,015 y 8 entrantes; desde la 231, suelo 0,010 y 8) |
 
 - **Afecta poco o nada** a la 054 y la 055 (cuánto factor quita cada definición, D-41 y D-42): ajustan y miden dentro de cada trimestre del universo, sin año de train, así que la causa 1 no les toca. La causa 2 sí pudo quitarles alguna moneda en la caché de quien los ejecutó.
 - **No afecta** a la ingesta, el panel, los retornos, la validez ni los tests unitarios (Épicas 0–2), que no dependen de la caché real.
@@ -486,5 +486,7 @@ El tribunal lee castellano y el equipo también. Lo único en inglés es lo que 
       - `idio-signal` (057, D-44).
    3. El resto (053, 215, 216, 228), cuando se vuelvan a usar sus números.
 4. **Hasta entonces**, no se comparan conteos de monedas, aristas ni pares entre personas, y todo número que vaya a la memoria se marca como provisional.
+
+**Estado (2026-12-08):** la 230 está mergeada; Raúl ha resincronizado (146 carpetas, 32–39 monedas por fold) y en la 231 ha repetido 068, D-50, D-54, 056 y 057. Ninguna conclusión se cae: el placebo mejora, la poda pasa a suelo 0,010 y deja de aislar monedas, y el retraso al mercado pesa más de lo que parecía en 056. Hay un zip nuevo de la caché (`klines_1m_2026-12-08.zip`) para el Drive. **Falta:** que Piettro y Alonso resincronicen.
 
 Cuando los tres hayáis resincronizado y repetido los estudios, esta sección se borra y queda solo la entrada en ESTADO.
