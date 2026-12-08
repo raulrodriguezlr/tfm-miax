@@ -252,7 +252,7 @@ El contrato que evita bloqueos. Si cambias una, **avisas antes, no después**:
 | Qué hace cada versión | [CHANGELOG.md](../../CHANGELOG.md) |
 | El tablero | https://trello.com/b/PBzf0gtT/tfm-miax-lead-lag-cripto |
 
-**Los datos no van por Git.** La cache de klines vive en `data/raw/klines/<SÍMBOLO>/<intervalo>/AAAA-MM.parquet` y `data/` está ignorado. Para tenerla, copia la carpeta `klines` del Drive dentro de `data/raw/` y comprueba que se lee con `python -m miax.ingest validate --symbol BTCUSDT`.
+**Los datos no van por Git.** La cache de klines vive en `data/raw/klines/<SÍMBOLO>/<intervalo>/AAAA-MM.parquet` y `data/` está ignorado. Para tenerla, la forma de referencia es descargarla con `python -m miax.ingest sync --universe-files universe.yaml,universe_semiannual.yaml,universe_annual.yaml` (D-27; trae los 12 meses de train de cada fold, MIAX-230). Un zip del Drive solo sirve si se generó después de la 230; los anteriores están incompletos (ver CLAUDE.md §11). Al terminar, `data/raw/klines` debe tener 146 carpetas de símbolo y `python -m miax.ingest coverage --universe` no debe mostrar pares sin caché.
 
 ---
 

@@ -678,24 +678,24 @@ def test_cli_sync_second_run_downloads_nothing(
     assert again.calls == []
 
 
-def test_cli_sync_default_warmup_is_seven_days(
+def test_cli_sync_default_warmup_is_373_days(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, two_universes: tuple[Path, Path]
 ) -> None:
-    """Sin `--warmup-days` el tramo empieza 7 dias antes del primer periodo."""
+    """Sin `--warmup-days` el tramo empieza 373 dias antes del primer periodo."""
     _install(monkeypatch, _Binance())
     cache = tmp_path / "cache"
 
     assert _sync_cli(cache, str(two_universes[1])) == 0
 
-    assert cache_bounds("BUSDT", INTERVAL, base_dir=cache)[0] == _ms("2026-02-01") - 7 * DAY_MS  # type: ignore[index]
+    assert cache_bounds("BUSDT", INTERVAL, base_dir=cache)[0] == _ms("2026-02-01") - 373 * DAY_MS  # type: ignore[index]
 
 
 def test_cli_sync_parser_defaults() -> None:
-    """Valores por defecto del subcomando: universo trimestral, 7 dias y velas de 1m."""
+    """Valores por defecto del subcomando: universo trimestral, 373 dias y velas de 1m."""
     args = cli._build_parser().parse_args(["sync"])
 
     assert args.universe_files == "universe.yaml"
-    assert args.warmup_days == 7
+    assert args.warmup_days == 373 == cli.DEFAULT_WARMUP_DAYS
     assert args.interval == "1m"
     assert args.base_dir == cli.DEFAULT_BASE_DIR
     assert args.command == "sync"

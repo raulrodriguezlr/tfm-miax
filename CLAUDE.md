@@ -12,6 +12,8 @@ TFM sobre relaciones de *lead-lag* entre criptoactivos. Contexto completo en [RE
 
 **Vamos a estar meses con esto.** No tiene que funcionar el primer día.
 
+> ⚠️ **Aviso vigente (2026-12-08): la caché de velas puede estar incompleta y cada uno tiene una distinta.** Antes de calcular o comparar resultados, lee §11.
+
 ---
 
 ## 1. Regla número uno
@@ -404,3 +406,85 @@ El login se hace siempre en el navegador. **Nunca pegues un token en el chat.**
 - **Commits, docstrings, comentarios, documentación, tickets y PRs:** castellano.
 
 El tribunal lee castellano y el equipo también. Lo único en inglés es lo que se lee dentro del código.
+
+---
+
+## 11. Incidencia: caché de velas incompleta (2026-12-08, MIAX-230)
+
+**Qué ha pasado.** `load_fold` descarta de un fold toda moneda con menos del 50 % de datos válidos en sus 12 meses de train (D-37). En varias cachés locales faltan justo esos 12 meses para monedas que ya cotizaban, así que se descartan **sin ningún aviso**. En la caché de Raúl, de las 40 monedas del universo de 2025T1 quedaban 24; en la de Alonso, 33. En los 12 folds de D-37 son **al menos 69 monedas-fold** perdidas por falta de descarga, no por falta de historia.
+
+**Por qué (dos causas):**
+
+1. **Hueco entre D-27 y D-37 (48 de los 69 casos).** `python -m miax.ingest sync` baja cada moneda desde su primer periodo en el universo menos un calentamiento de **7 días** (D-27, octubre). Después, D-37 (noviembre) fijó que cada fold entrena con los **12 meses anteriores**, y nadie revisó el calentamiento. Una moneda que cotiza desde hace años pero entra tarde en el universo (HBAR cotiza desde 2019 y entra en 2025T1) no tiene su año de train en la caché. Le pasa a **cualquiera** que haya seguido el procedimiento oficial.
+2. **Caché antigua del Drive (21 casos).** En la carpeta compartida del Drive hay **dos zips de la caché**:
+   - el del **13 de octubre**, obsoleto, hecho con el universo anual: **101 monedas**;
+   - `klines_1m_2026-10-24.zip`, hecho tras pasar al universo trimestral: **146 monedas**.
+
+   El 24 de octubre quedó apuntado en ESTADO que Raúl y Piettro debían actualizar su caché, y no se hizo. La de Raúl tenía exactamente las 101 del universo anual: faltan monedas enteras (OM) y otras empiezan tarde (SUI entra en 2023T4 y en esa caché empezaba en enero de 2025; HBAR solo tenía 2025). **Con qué zip trabaja cada uno decide qué monedas ve.**
+
+**Quién lo detectó.** Alonso lo dejó escrito el 2026-12-07 en su entrada de MIAX-067 en ESTADO: D-54 no es reproducible entre máquinas (33 monedas en su caché frente a 24 en la de Raúl), y hay que elegir entre el zip y que `sync` baje los 12 meses de train. Su misma entrada confirma la causa 1: con las 146 monedas, HBAR y RENDER le salen con un 2 % de datos válidos en train.
+
+**Quién puede tenerlo mal:**
+
+- **Raúl:** las dos causas. Se ha resincronizado el 2026-12-08 con `--warmup-days 366` y se completa con 373.
+- **Piettro:** casi seguro las dos, con el zip antiguo. Su humo de MIAX-065 usa 24 monedas en 2025T1, igual que la caché de Raúl.
+- **Alonso:** solo la causa 1. Tiene las 146 monedas (zip nuevo o `sync`), pero con 7 días de calentamiento.
+- **El zip del 24 de octubre del Drive** también tiene la causa 1. Tras la 230 hay que regenerarlo desde una caché resincronizada, o retirarlo. El del 13 de octubre se borra.
+
+**A qué afecta y a qué no.**
+
+- **El código está bien.** Ninguna función calcula mal. El fallo está en los **datos de entrada** (qué monedas llegan a cada fold) y en un valor por defecto (`--warmup-days`). No hay que reescribir nada de lo hecho, salvo lo que cambia la 230.
+- **Afecta a todo estudio que pase por `load_fold`**, es decir, a todo lo que construye folds de D-37:
+
+  | Ticket | Qué afecta | Decisión que se apoya en esos números |
+  |---|---|---|
+  | 053 | betas móviles y por horizonte | D-43 (descriptiva) |
+  | 057 | señal idiosincrática por fold | D-44 (sale señal en 12 de 12 folds) |
+  | 215 | factor sin la propia moneda | D-45 |
+  | 216 | retraso respecto al mercado | D-46 |
+  | 061–064 | humos de lead-lag, p-valor y placebo (2025T1, LUNA, FTX) | D-49 (escalado por volatilidad), D-50 (placebo 9,1 % en LUNA, cerca del umbral de 0,10) |
+  | 228, 229 | validación de `pooled` frente al exacto | D-51 |
+  | 065, 066 | humos de FDR y de aristas | D-52, D-53, **D-54** (referencia: 24 monedas, 552 pares, BH 292) |
+  | 056 | sensibilidad al factor | D-56 (insensible entre factores de mercado) |
+  | 068 | calibración de la poda con 2022 y descripción de los 12 folds | **valores por defecto de `prune_edges`** (suelo 0,015 y 8 entrantes) |
+
+- **Afecta poco o nada** a la 054 y la 055 (cuánto factor quita cada definición, D-41 y D-42): ajustan y miden dentro de cada trimestre del universo, sin año de train, así que la causa 1 no les toca. La causa 2 sí pudo quitarles alguna moneda en la caché de quien los ejecutó.
+- **No afecta** a la ingesta, el panel, los retornos, la validez ni los tests unitarios (Épicas 0–2), que no dependen de la caché real.
+
+**Qué consecuencias ha tenido.**
+
+- Los folds se calcularon con **20–27 monedas en vez de unas 30–40**, y con un número distinto en cada ordenador. Por eso los conteos de Raúl, Piettro y Alonso no cuadraban (también influyó dónde se ajustaba el factor; ver D-54).
+- **Sesgo:** las monedas perdidas no son al azar, son las **recién llegadas** al universo (SUI, HBAR, BONK, OM…), que suelen ser las más movidas. Los resultados describen un universo más veterano que el elegido.
+- **Las conclusiones cualitativas probablemente se mantienen**, porque en la mayoría el margen es amplio: la señal en 12 de 12 folds, media y PCA dando lo mismo o el grafo insensible al factor de mercado. **Se confirman al repetir.** Hay que vigilar sobre todo las que dependen de un umbral ajustado:
+  - el placebo de LUNA (9,1 % frente a 0,10);
+  - la calibración de la poda, cuyos valores por defecto pueden cambiar.
+- **Los números concretos no son comparables entre personas ni definitivos** hasta repetirlos con la caché completa.
+
+**Decisión (Raúl, 2026-12-08): opción 1.** Cada fold usa los **12 meses anteriores completos** de todas las monedas de la lista de su trimestre de prueba, aunque esas monedas no estuvieran en el universo durante ese año. La regla del 50 % de datos válidos sigue filtrando las que de verdad no tienen historia o eran ilíquidas. No hay fuga: el universo se elige con datos anteriores (D-14) y el train es anterior al test. Se descarta la opción 2 (usar solo los datos de cuando la moneda ya estaba en el universo) porque da a cada moneda una ventana de train distinta, en contra de D-37, y expulsa sistemáticamente a las recién llegadas.
+
+**Camino a seguir:**
+
+1. **MIAX-230** (`fix/MIAX-230`):
+   - el calentamiento por defecto de `sync` pasa de 7 a **373 días**: los 366 que puede durar un train de 12 meses (D-37) más los 7 días previos que el panel necesita para las medidas de actividad;
+   - el aviso de `load_fold` también salta si la caché de una moneda empieza después del inicio del train (descarga a medias), no solo si está vacía;
+   - `load_fold` avisa en el log cuando descarta una moneda que ya cotizaba al empezar el train y no tiene sus datos en la caché;
+   - D-27 se actualiza en ESTADO.
+2. **Cada uno resincroniza su caché** en cuanto se mergee la 230, con los tres universos:
+
+   ```bash
+   python -m miax.ingest sync --universe-files universe.yaml,universe_semiannual.yaml,universe_annual.yaml
+   ```
+
+   Después, comprobar con `coverage --universe` que no queda ningún par sin caché, y que `data/raw/klines` tiene **146 carpetas de símbolo**. Si alguien tiene una caché de otro sitio (zip del Drive, otra carpeta), se queda con la de `data/raw/klines` resincronizada y borra o aparta las demás. El zip del Drive, si se sigue compartiendo, se regenera desde una caché ya resincronizada.
+3. **Se repiten los estudios**, por orden de prioridad. Los números nuevos sustituyen a los antiguos en ESTADO y en `docs/datos/`, y si una conclusión cambia, se dice.
+   1. Prioridad alta, porque su conclusión depende de un umbral ajustado o fija valores por defecto:
+      - `prune-study` (068): recalibrar si hace falta;
+      - el placebo por fold (229, D-50);
+      - la referencia de humo de D-54.
+   2. Prioridad media, porque el margen es amplio y casi seguro se confirma:
+      - `factor-sensitivity` (056);
+      - `idio-signal` (057, D-44).
+   3. El resto (053, 215, 216, 228), cuando se vuelvan a usar sus números.
+4. **Hasta entonces**, no se comparan conteos de monedas, aristas ni pares entre personas, y todo número que vaya a la memoria se marca como provisional.
+
+Cuando los tres hayáis resincronizado y repetido los estudios, esta sección se borra y queda solo la entrada en ESTADO.

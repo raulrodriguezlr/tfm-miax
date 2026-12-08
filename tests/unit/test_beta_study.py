@@ -721,6 +721,107 @@ def test_end_to_end_train_filter_ignores_test_coverage(tmp_path: Path) -> None:
     assert (diag["n_universe"] == 4).all()
 
 
+def _first_candle_world(base_dir: Path) -> pd.DataFrame:
+    """Train 2023-12; OLD (listada en 2020) y YOUNG (2024-01) solo tienen velas desde el test."""
+    n = 31 * DAY
+    rng = np.random.default_rng(5)
+    listed = {"BTCUSDT": "2020-01-01", "AAAUSDT": "2020-01-01", "OLDUSDT": "2020-01-01"}
+    listed["YOUNGUSDT"] = "2024-01-01"
+    for symbol in listed:
+        close = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.001, 2 * n)))
+        full = symbol in ("BTCUSDT", "AAAUSDT")
+        _save(
+            base_dir, symbol, "2023-12-01" if full else "2024-01-01", close[: 2 * n if full else n]
+        )
+    rows = [("2024-01-01", "2024-02-01", s, "l1", listed[s]) for s in listed]
+    universe = pd.DataFrame(
+        rows, columns=["period_start", "period_end", "symbol", "category", "first_candle"]
+    )
+    for column in ("period_start", "period_end", "first_candle"):
+        universe[column] = pd.to_datetime(universe[column], utc=True).astype("datetime64[us, UTC]")
+    return universe
+
+
+def test_load_fold_warns_about_listed_coins_without_train_data(
+    tmp_path: Path, log_records: pytest.LogCaptureFixture
+) -> None:
+    """Avisa de OLD (cotizaba antes del train y sin velas), no de YOUNG; `kept` no cambia."""
+    universe = _first_candle_world(tmp_path / "klines")
+    kwargs: dict[str, object] = {
+        "train_months": 1,
+        "test_months": 1,
+        "base_dir": tmp_path / "klines",
+        "cache_dir": tmp_path / "panels",
+    }
+    fold = study_module.load_fold(pd.Timestamp("2024-01-01", tz="UTC"), universe=universe, **kwargs)  # type: ignore[arg-type]
+    assert fold.kept == ["BTCUSDT", "AAAUSDT"]
+    warnings = [r for r in log_records.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert "OLDUSDT" in message and "YOUNGUSDT" not in message
+    assert "miax.ingest sync" in message
+
+    log_records.clear()
+    no_column = universe.drop(columns="first_candle")
+    again = study_module.load_fold(
+        pd.Timestamp("2024-01-01", tz="UTC"),
+        universe=no_column,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    assert again.kept == fold.kept
+    assert not [r for r in log_records.records if r.levelname == "WARNING"]
+
+
+def test_load_fold_warns_only_about_incomplete_cache_of_listed_coins(
+    tmp_path: Path, log_records: pytest.LogCaptureFixture
+) -> None:
+    """Un solo aviso con las descartadas de cache incompleta; ilíquidas, NaN y `kept` intactos."""
+    base = tmp_path / "klines"
+    n = 31 * DAY
+    rng = np.random.default_rng(7)
+    # (first_candle, inicio de la cache, paso entre velas)
+    coins = {
+        "BTCUSDT": ("2020-01-01", "2023-12-01", 1),
+        "AAAUSDT": ("2020-01-01", "2023-12-01", 1),
+        "EDGEUSDT": ("2023-12-01", "2024-01-01", 1),  # first_candle == train_start, sin train
+        "DUALUSDT": ("2024-01-01", "2024-01-01", 1),  # su otra fila (2020) es la minima
+        "PARTUSDT": ("2020-01-01", "2023-12-20", 1),  # cache parcial: 12 de 31 dias (<50 %)
+        "ILLIQUSDT": ("2020-01-01", "2023-12-01", 5),  # cache completa pero ilíquida (20 %)
+        "NANCUSDT": (None, "2024-01-01", 1),  # first_candle desconocida
+        "SLACKUSDT": ("2020-01-01", "2023-12-01 12:00", 5),  # 12 h tarde: dentro de tolerancia
+        "LATEUSDT": ("2020-01-01", "2023-12-03", 5),  # 2 dias tarde: fuera de tolerancia
+    }
+    rows = []
+    for symbol, (listed, start, step) in coins.items():
+        close = 100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.001, 2 * n)))
+        _save(base, symbol, start, close[: n if start == "2024-01-01" else 2 * n], step=step)
+        rows.append(("2024-01-01", "2024-02-01", symbol, "l1", listed))
+    rows.append(("2023-10-01", "2023-11-01", "DUALUSDT", "l1", "2020-01-01"))
+    universe = pd.DataFrame(
+        rows, columns=["period_start", "period_end", "symbol", "category", "first_candle"]
+    )
+    for column in ("period_start", "period_end", "first_candle"):
+        universe[column] = pd.to_datetime(universe[column], utc=True).astype("datetime64[us, UTC]")
+
+    fold = study_module.load_fold(
+        pd.Timestamp("2024-01-01", tz="UTC"),
+        universe=universe,
+        train_months=1,
+        test_months=1,
+        base_dir=base,
+        cache_dir=tmp_path / "panels",
+    )
+
+    assert fold.kept == ["BTCUSDT", "AAAUSDT"]
+    warnings = [r for r in log_records.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    for flagged in ("EDGEUSDT", "DUALUSDT", "PARTUSDT", "LATEUSDT"):
+        assert flagged in message
+    for quiet in ("ILLIQUSDT", "NANCUSDT", "SLACKUSDT"):
+        assert quiet not in message
+
+
 def _direct_inputs(
     train_seed: int = 1, test_seed: int = 2
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:

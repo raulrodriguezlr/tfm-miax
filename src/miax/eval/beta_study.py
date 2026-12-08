@@ -20,7 +20,8 @@ from miax.features.factor_mean import MeanFactor
 from miax.features.factor_pca import PcaFactor
 from miax.features.panel_store import PANEL_DIR, cached_panel
 from miax.features.resample import bar_factor, horizon_returns_from_cache
-from miax.ingest.store import DEFAULT_BASE_DIR
+from miax.ingest.klines import DAY_MS
+from miax.ingest.store import DEFAULT_BASE_DIR, cache_bounds
 from miax.ingest.universe import load_universe, to_ms
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
@@ -351,6 +352,46 @@ class FoldData(NamedTuple):
     test_end: pd.Timestamp
 
 
+def _warn_missing_history(
+    label: str,
+    universe: pd.DataFrame,
+    symbols: Sequence[str],
+    kept: Sequence[str],
+    train_start: pd.Timestamp,
+    *,
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+    tolerance_ms: int = DAY_MS,
+) -> None:
+    """Avisa de las descartadas ya listadas al empezar el train cuya cache no lo cubre."""
+    if "first_candle" not in universe.columns:
+        return
+    # Solo informa: no cambia `kept`. `first_candle` y `train_start` son fechas, sin mirar datos;
+    # el primer ms cacheado es metadato del fichero, no entra en ningun calculo.
+    earliest = universe.groupby("symbol")["first_candle"].min()
+    kept_set = set(kept)
+    limit_ms = to_ms(train_start) + tolerance_ms
+    missing = []
+    for symbol in symbols:
+        if symbol in kept_set or pd.isna(earliest.get(symbol)):
+            continue
+        listed = pd.Timestamp(earliest[symbol])
+        if listed.tzinfo is None:
+            listed = listed.tz_localize("UTC")
+        if listed > train_start:
+            continue
+        bounds = cache_bounds(symbol, BASE_HORIZON, base_dir=base_dir)
+        if bounds is None or bounds[0] > limit_ms:
+            missing.append(symbol)
+    if missing:
+        logger.warning(
+            "Fold %s: %d monedas cotizaban al empezar el train y tienen la cache incompleta "
+            "(probablemente falta descargar, ejecuta `python -m miax.ingest sync`): %s",
+            label,
+            len(missing),
+            ", ".join(missing),
+        )
+
+
 def load_fold(
     test_start: pd.Timestamp,
     *,
@@ -385,6 +426,7 @@ def load_fold(
     train_valid = panel.valid[in_train].mean()
     kept = [s for s in symbols if train_valid[s] >= min_train_valid_share]
     logger.info("Fold %s: %d monedas con datos suficientes en train", label, len(kept))
+    _warn_missing_history(label, universe, symbols, kept, train_start, base_dir=base_dir)
     returns = panel.features["return"][kept]
     return FoldData(
         label,
