@@ -1,4 +1,4 @@
-"""CLI de las figuras y tablas: `raw-correlation`, `factor-comparison` y otras."""
+"""CLI de las figuras y tablas: `raw-correlation`, `factor-comparison`, `graph-3d` y otras."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ from collections.abc import Callable
 
 import pandas as pd
 
+from miax.eval.beta_study import fold_windows
 from miax.ingest.klines import interval_ms
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
 from miax.viz.correlation_before_after import build_correlation_before_after_report
 from miax.viz.factor_comparison import build_factor_comparison_report
+from miax.viz.graph3d import VISOR_OUT_DIR, build_graph3d
 from miax.viz.raw_correlation import build_raw_correlation_report
 
 logger = get_logger(__name__)
@@ -84,6 +86,21 @@ def _build_parser() -> argparse.ArgumentParser:
     before_after.add_argument(
         "--rebuild", action="store_true", help="Reconstruye el panel de la cache."
     )
+    graph = subparsers.add_parser(
+        "graph-3d",
+        description="HTML interactivo con el grafo de lead-lag 3D de un trimestre de test.",
+    )
+    graph.add_argument(
+        "--test",
+        default=DEFAULT_PERIOD,
+        help="Inicio del trimestre de test, YYYY-MM-DD en UTC (por defecto 2025-01-01).",
+    )
+    graph.add_argument(
+        "--out-dir",
+        default=VISOR_OUT_DIR,
+        help=f"Carpeta de salida (por defecto {VISOR_OUT_DIR}).",
+    )
+    graph.add_argument("--rebuild", action="store_true", help="Reconstruye el panel de la cache.")
     return parser
 
 
@@ -159,11 +176,31 @@ def _run_correlation_before_after(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_graph_3d(args: argparse.Namespace) -> int:
+    """Subcomando `graph-3d`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        test_start = pd.Timestamp(args.test, tz="UTC")
+        fold_windows(test_start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    try:
+        path = build_graph3d(test_start, out_dir=args.out_dir, rebuild=args.rebuild)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el visor 3D del grafo: %s", exc)
+        return 1
+    logger.info("Visor: %s", path)
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-correlation": _run_raw_correlation,
     "factor-comparison": _run_factor_comparison,
     "correlation-before-after": _run_correlation_before_after,
+    "graph-3d": _run_graph_3d,
 }
 
 

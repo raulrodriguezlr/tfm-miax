@@ -21,6 +21,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 ### Corregido · Épica 4 (grafo de lead-lag)
 - Repetidos con la caché completa los estudios de lead-lag: el suelo de peso por defecto de la poda (`prune_edges`) pasa de 0,015 a 0,010, el que elige la misma regla sobre 2022, y deja de aislar monedas en 2024; el placebo queda calibrado también en LUNA; la señal idiosincrática y la insensibilidad al factor se confirman (MIAX-231)
 
+### Añadido · Épica 11 (visualización)
+- Visor 3D interactivo del grafo de lead-lag de un trimestre (`python -m miax.viz graph-3d`): las monedas flotan en 3D y al pulsar una se iluminan a quién adelanta y a quién sigue, con un panel de pesos, filtros de fuerza y categoría y giro automático. Se genera con la caché de cada uno en la carpeta nueva `visualizacion/`, donde solo se versiona la plantilla (MIAX-232)
+
 ### Añadido · Memoria
 - Plantilla oficial de la memoria del TFM del Instituto BME en `docs/memoria/` (documento principal, clase, un fichero por capítulo, declaración de uso de IA, figuras y bibliografía), sin rellenar, para ir escribiendo la memoria capítulo a capítulo (sin ticket)
 

@@ -45,3 +45,7 @@ docs/memoria/memoria_TFM.pdf
 
 presentacion/*
 .log/
+
+# Visor 3D (MIAX-232): solo se versiona la plantilla; las salidas se regeneran
+visualizacion/salida/*
+!visualizacion/salida/.gitkeep
