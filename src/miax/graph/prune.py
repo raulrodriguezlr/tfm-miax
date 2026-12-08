@@ -10,7 +10,8 @@ from miax.utils import get_logger
 log = get_logger(__name__)
 
 # Calibrados con los trimestres de 2022, que no son test de ningun fold de D-37 (MIAX-068).
-DEFAULT_MIN_ABS_CORR: float = 0.015
+# Suelo recalibrado en MIAX-231 con la cache completa: la misma regla elige 0,010 (antes 0,015).
+DEFAULT_MIN_ABS_CORR: float = 0.010
 DEFAULT_MAX_IN_DEGREE: int | None = 8
 
 _REQUIRED = ["source", "target", "weight"]

@@ -68,6 +68,8 @@ Que pase este filtro es **necesario, no suficiente**. No dice si la señal es gr
 ## 4. Lo medido
 
 Ejecución completa el 2026-11-23 (`python -m miax.eval idio-signal`), que sale con código 0.
+
+> **Repetido el 2026-12-08 (MIAX-231) con la caché completa** (CLAUDE.md §11): 31–39 monedas por fold en vez de 28–35. La decisión no cambia: **señal en 12 de 12 folds** con la media y con el PCA a 1 minuto, con p mínimo (0,01) en todos. Las cifras de esta sección son de la primera ejecución.
 - **Duración:** 49 minutos, construyendo los 12 paneles de fold, que no estaban en caché. Una fila a 1 minuto tarda unos 40 s.
 - **Monedas y filas:** entran de 28 a 35 monedas por fold y 131 760 minutos de test (26 352 a 5 min y 8 784 a 15 min).
 - **Errores:** ninguna fila tiene error.

@@ -30,50 +30,53 @@ python -m miax.eval prune-study --prefix folds --tests 2023-01-01 2023-04-01 202
 
 Tablas en `reports/tables/prune_{prefix}_folds.csv` y `prune_{prefix}_summary.csv` (no se versionan).
 
+> **Recalibrado en MIAX-231 (2026-12-08).** La primera versión de este estudio se ejecutó con una caché incompleta (CLAUDE.md §11): faltaban las monedas recién llegadas al universo, y los folds tenían 29–35 monedas. Con la caché completa (32–39 monedas por fold), **la misma regla y los mismos trimestres de calibración** eligen **suelo 0,010** (antes 0,015) con el mismo máximo de 8 entrantes. Las tablas siguientes son las de la caché completa. Los valores no se eligen mirando los folds de evaluación: el cambio sale solo de corregir los datos de 2022.
+
 ## 3. Calibración (2022)
 
-Grafo sin podar: entre 31 y 33 monedas, de 451 a 576 aristas, densidad mediana **0,55**. Medianas de los cuatro trimestres:
+Grafo sin podar: 39 monedas de mediana y 742,5 aristas, densidad mediana **0,50**. Medianas de los cuatro trimestres:
 
 | Suelo | Máx. entrantes | Aristas | Densidad | Con entrantes | Aislados | Peso conservado |
 |---|---|---|---|---|---|---|
-| 0 | sin límite | 564,5 | 0,552 | 100 % | 0 % | 100 % |
-| 0 | 5 | 160 | 0,161 | 100 % | 0 % | 42 % |
-| 0 | 8 | 253 | 0,255 | 100 % | 0 % | 59 % |
-| 0,01 | 8 | 242,5 | 0,238 | 100 % | 0 % | 58 % |
-| 0,015 | 5 | 132 | 0,129 | 100 % | 0 % | 37 % |
-| **0,015** | **8** | **182,5** | **0,179** | **100 %** | **0 %** | **48 %** |
-| 0,015 | sin límite | 277 | 0,271 | 100 % | 0 % | 69 % |
-| 0,02 | sin límite | 169,5 | 0,166 | 94 % | 0 % | 49 % |
+| 0 | sin límite | 742,5 | 0,497 | 100 % | 0 % | 100 % |
+| 0 | 5 | 195 | 0,132 | 100 % | 0 % | 40 % |
+| 0 | 8 | 309 | 0,208 | 100 % | 0 % | 56 % |
+| 0,01 | 5 | 189,5 | 0,128 | 100 % | 0 % | 40 % |
+| **0,01** | **8** | **288,5** | **0,195** | **100 %** | **0 %** | **55 %** |
+| 0,01 | sin límite | 565,5 | 0,381 | 100 % | 0 % | 88 % |
+| 0,015 | 8 | 216 | 0,145 | 96 % | 0 % | 47 % |
+| 0,015 | sin límite | 327,5 | 0,215 | 96 % | 0 % | 66 % |
+| 0,02 | 8 | 148 | 0,097 | 86 % | 8 % | 36 % |
 
 (La tabla completa tiene las 16 combinaciones.)
 
-**Elegida: suelo 0,015 y como mucho 8 entrantes por nodo.** Es la candidata que más aristas conserva. Sin el máximo de entrantes, el suelo 0,015 deja una densidad del 27 %; sin el suelo, 8 entrantes dejan el 26 %. Son los valores por defecto de `prune_edges`.
+**Elegida: suelo 0,010 y como mucho 8 entrantes por nodo.** Es la candidata que más aristas conserva. Sin suelo, 8 entrantes dejan una densidad del 20,8 %, justo por encima del 20 %; sin máximo de entrantes, el suelo 0,010 deja el 38 %. Son los valores por defecto de `prune_edges`.
 
 ## 4. Cómo quedan los 12 folds de D-37 (solo descripción)
 
 | Fold | Monedas | Aristas sin podar | Densidad sin podar | Aristas podadas | Densidad | Con entrantes | Aislados | Peso conservado |
 |---|---|---|---|---|---|---|---|---|
-| 2023T1 | 29 | 387 | 0,477 | 121 | 0,149 | 83 % | 0 % | 48 % |
-| 2023T2 | 32 | 477 | 0,481 | 180 | 0,181 | 100 % | 0 % | 52 % |
-| 2023T3 | 31 | 405 | 0,435 | 160 | 0,172 | 97 % | 3 % | 56 % |
-| 2023T4 | 29 | 294 | 0,362 | 80 | 0,099 | 93 % | 3 % | 41 % |
-| 2024T1 | 33 | 288 | 0,273 | 50 | 0,047 | 70 % | 9 % | 27 % |
-| 2024T2 | 33 | 378 | 0,358 | 76 | 0,072 | 70 % | 12 % | 33 % |
-| 2024T3 | 29 | 209 | 0,257 | 53 | 0,065 | 59 % | 24 % | 38 % |
-| 2024T4 | 29 | 287 | 0,353 | 51 | 0,063 | 69 % | 14 % | 28 % |
-| 2025T1 | 33 | 520 | 0,492 | 153 | 0,145 | 88 % | 6 % | 43 % |
-| 2025T2 | 34 | 655 | 0,584 | 193 | 0,172 | 97 % | 0 % | 44 % |
-| 2025T3 | 34 | 583 | 0,520 | 182 | 0,162 | 100 % | 0 % | 48 % |
-| 2025T4 | 35 | 810 | 0,681 | 229 | 0,192 | 100 % | 0 % | 44 % |
-| **Mediana** | 32,5 | 396 | 0,456 | 137 | **0,147** | **90,5 %** | 3 % | 43 % |
+| 2023T1 | 38 | 646 | 0,459 | 265 | 0,188 | 100 % | 0 % | 54 % |
+| 2023T2 | 38 | 614 | 0,437 | 292 | 0,208 | 100 % | 0 % | 59 % |
+| 2023T3 | 39 | 471 | 0,318 | 273 | 0,184 | 100 % | 0 % | 67 % |
+| 2023T4 | 32 | 368 | 0,371 | 190 | 0,192 | 100 % | 0 % | 62 % |
+| 2024T1 | 38 | 1234 | 0,878 | 297 | 0,211 | 100 % | 0 % | 37 % |
+| 2024T2 | 37 | 406 | 0,305 | 219 | 0,164 | 100 % | 0 % | 64 % |
+| 2024T3 | 37 | 300 | 0,225 | 180 | 0,135 | 89 % | 3 % | 69 % |
+| 2024T4 | 37 | 469 | 0,352 | 229 | 0,172 | 95 % | 0 % | 60 % |
+| 2025T1 | 39 | 710 | 0,479 | 278 | 0,188 | 97 % | 3 % | 51 % |
+| 2025T2 | 39 | 725 | 0,489 | 290 | 0,196 | 97 % | 0 % | 52 % |
+| 2025T3 | 38 | 722 | 0,514 | 290 | 0,206 | 100 % | 0 % | 54 % |
+| 2025T4 | 38 | 935 | 0,665 | 301 | 0,214 | 100 % | 0 % | 46 % |
+| **Mediana** | 38 | 630 | 0,448 | 275,5 | **0,190** | **100 %** | 0 % | 57 % |
 
-- **El grafo deja de ser una malla:** la densidad baja de 0,46 a 0,15 de mediana y no pasa de 0,19 en ningún fold.
-- **El límite de 8 entrantes se porta igual en todos los folds:** por sí solo deja densidades de 0,20 a 0,28 y ningún nodo sin entrantes salvo en 2024T3 (90 %).
-- **El suelo de peso es la parte frágil.** En los cuatro trimestres de **2024** las correlaciones son más bajas y el suelo 0,015 deja sin entrantes al 30–41 % de las monedas (hasta un 24 % aisladas en 2024T3). En la mediana de los 12 folds la regla sigue cumpliéndose (0,147 y 90,5 %), pero justo. Un suelo absoluto no se adapta al régimen; el máximo de entrantes, sí.
-- **No se reelige con estos datos:** cambiar los valores después de ver los folds de evaluación sería justo lo que la calibración con 2022 quería evitar.
+- **El grafo deja de ser una malla:** la densidad baja de 0,45 a 0,19 de mediana y se mueve entre 0,14 y 0,21 en todos los folds. Es estable: lo fija sobre todo el máximo de entrantes.
+- **Ya no hay fragilidad en 2024.** Con la caché incompleta y el suelo 0,015, 2024T3 dejaba sin entrantes al 41 % de las monedas y aislaba al 24 %. Con la caché completa y el suelo 0,010, el peor fold (2024T3) deja el 89 % de las monedas con entrantes y aísla al 3 %. **El suelo frágil era, sobre todo, un efecto de la caché incompleta**; no hace falta un suelo relativo.
+- **2024T1 es raro sin podar:** densidad 0,88 (1234 aristas de 1406 pares). La poda lo deja en 0,21, como los demás, pero conviene mirarlo en 073 o en 137.
+- **No se reelige con estos datos:** los folds de evaluación solo describen.
 
 ## 5. Qué no responde
 
 - No mide qué monedas lideran ni la reciprocidad (073), ni fija el formato `B → C` (074).
-- Se calcula sobre el trimestre de test, como 056 y D-54. El grafo de verdad se construye con el train de cada fold (D-05, MIAX-137): con 12 meses hay más potencia y más aristas significativas, así que en 137 conviene **repetir esta descripción** sobre el train. Si allí el suelo sigue aislando nodos, una alternativa es un suelo **relativo** (por ejemplo, un cuantil de los pesos del fold) en lugar del absoluto. Sería un ticket aparte.
+- Se calcula sobre el trimestre de test, como 056 y D-54. El grafo de verdad se construye con el train de cada fold (D-05, MIAX-137): con 12 meses hay más potencia y más aristas significativas, así que en 137 conviene **repetir esta descripción** sobre el train. Si allí el suelo sigue aislando nodos, una alternativa es un suelo **relativo** (por ejemplo, un cuantil de los pesos del fold) en lugar del absoluto, en un ticket aparte. Con la caché completa no hace falta (ver §4).
 - La regla mira la estructura del grafo, no su utilidad para predecir: si el máximo de entrantes debe ser 5 u 8 para el modelo lo dirá la Épica 8.
