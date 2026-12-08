@@ -3,6 +3,7 @@
 from miax.graph.adjacency import build_adjacency, lag_matrix
 from miax.graph.edges import build_edges
 from miax.graph.fdr import benjamini_hochberg, fdr_table
+from miax.graph.hayashi_yoshida import hy_correlation, hy_lead_lag
 from miax.graph.lead_lag import (
     LagSweep,
     correlation_from_sums,
@@ -35,6 +36,8 @@ __all__ = [
     "correlation_from_sums",
     "cross_correlation",
     "fdr_table",
+    "hy_correlation",
+    "hy_lead_lag",
     "lag_matrix",
     "lag_sweep",
     "lagged_cross_correlation",
