@@ -1,7 +1,7 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study`, `epps-control` y `raw-graph`.
+`prune-study`, `epps-control`, `raw-graph` y `raw-vs-residual`.
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ from miax.eval.prune_study import (
     write_pruning_tables,
 )
 from miax.eval.raw_graph import study_raw_graph, write_raw_graph_tables
+from miax.eval.raw_vs_residual import study_raw_vs_residual, write_raw_vs_residual_tables
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -207,6 +208,30 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     raw.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    rvr = subparsers.add_parser(
+        "raw-vs-residual",
+        description="Grafo de lead-lag crudo frente al residualizado: que elimina el factor.",
+    )
+    rvr.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    rvr.add_argument(
+        "--factor", default="mean", help="Factor que residualiza (por defecto mean, D-54)."
+    )
+    rvr.add_argument("--anchor", default="BTCUSDT", help="Moneda ancla (por defecto BTCUSDT).")
+    rvr.add_argument(
+        "--engine",
+        default="direct",
+        choices=["direct", "fft"],
+        help="Motor del nulo (por defecto direct, el mas rapido medido con 39 monedas).",
+    )
+    rvr.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    rvr.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
     return parser
 
 
@@ -417,6 +442,44 @@ def _run_raw_graph(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_raw_vs_residual(args: argparse.Namespace) -> int:
+    """Subcomando `raw-vs-residual`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests:
+        logger.error("Hace falta al menos un trimestre en --tests")
+        return 2
+    if args.factor not in SENSITIVITY_MAKERS:
+        logger.error(
+            "Factor no valido %r; opciones: %s", args.factor, ", ".join(SENSITIVITY_MAKERS)
+        )
+        return 2
+    if not args.anchor:
+        logger.error("Hace falta una moneda en --anchor")
+        return 2
+    try:
+        result = study_raw_vs_residual(
+            args.tests,
+            factor=args.factor,
+            anchor=args.anchor,
+            engine=args.engine,
+            rebuild=args.rebuild,
+        )
+        write_raw_vs_residual_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la comparacion de grafo crudo y residualizado: %s", exc)
+        return 1
+    logger.info("Resumen crudo frente a residualizado:\n%s", result.summary.to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -462,6 +525,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "prune-study": _run_prune_study,
     "epps-control": _run_epps_control,
     "raw-graph": _run_raw_graph,
+    "raw-vs-residual": _run_raw_vs_residual,
 }
 
 
