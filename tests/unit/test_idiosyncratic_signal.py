@@ -580,6 +580,7 @@ def test_registry_has_all_subcommands() -> None:
         "prune-study",
         "epps-control",
         "raw-graph",
+        "raw-vs-residual",
         "network-metrics",
     }
 
