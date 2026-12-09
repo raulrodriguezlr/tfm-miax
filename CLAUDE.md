@@ -77,6 +77,7 @@ Los cuatro subagentes están definidos en `.claude/agents/`. Se invocan por nomb
 |---|---|
 | Cualquier código Python (pipeline, modelos, tests) | `senior-engineer` |
 | Cualquier cosa del dashboard (`app/`) | `frontend-design` |
+| Visores interactivos (`visualizacion/`, §12) | `frontend-design` (y `senior-engineer` para su parte en `src/`) |
 
 Si no están instaladas, el arranque de sesión te avisa (ver §9). No empieces a programar sin ellas: el objetivo es que el código de los tres se parezca.
 
@@ -252,6 +253,8 @@ src/miax/
 ├── eval/       # purga/embargo, metricas, test economico
 ├── viz/        # figuras para la memoria
 └── utils/      # io, config, semillas, logging
+
+visualizacion/  # visores interactivos (HTML/JS); en git solo las plantillas (§12)
 ```
 
 Los notebooks exploran. **La lógica vive en `src/`.** Si un notebook tiene una función que sirve para algo, se mueve a `src/` en el mismo PR.
@@ -490,3 +493,28 @@ El tribunal lee castellano y el equipo también. Lo único en inglés es lo que 
 **Estado (2026-12-08):** la 230 está mergeada; Raúl ha resincronizado (146 carpetas, 32–39 monedas por fold) y en la 231 ha repetido 068, D-50, D-54, 056 y 057. Ninguna conclusión se cae: el placebo mejora, la poda pasa a suelo 0,010 y deja de aislar monedas, y el retraso al mercado pesa más de lo que parecía en 056. Hay un zip nuevo de la caché (`klines_1m_2026-12-08.zip`) para el Drive. **Falta:** que Piettro y Alonso resincronicen.
 
 Cuando los tres hayáis resincronizado y repetido los estudios, esta sección se borra y queda solo la entrada en ESTADO.
+
+---
+
+## 12. Visualización (`visualizacion/`)
+
+**Qué es.** Visores interactivos para **explorar los resultados con los ojos**: se abren con doble clic en el navegador, sin servidor. El primero es el **grafo 3D de lead-lag** (MIAX-232): las monedas de un trimestre flotan en 3D y, al pulsar una, se iluminan a quién adelanta (cian) y a quién sigue (ámbar), con partículas que viajan en la dirección del adelanto y un panel con los pesos. Sirve para entender el grafo, encontrar cosas raras (un nodo que lo adelanta todo, un trimestre inflado) y enseñarlo en las presentaciones.
+
+**Es parte del proyecto y se mantiene.** Mejorarlo es trabajo como cualquier otro: **un ticket, una rama, un PR**, con la cadena de subagentes. Ideas en cola: selector de los 12 trimestres, marcar las aristas de efecto Epps (070), comparar el grafo crudo con el residualizado (071/072). Acabará siendo la base de la vista del grafo del dashboard (MIAX-163).
+
+**Cómo se genera** (con la caché local de cada uno):
+
+```bash
+python -m miax.viz graph-3d --test 2025-01-01
+```
+
+Deja `visualizacion/salida/grafo-3d-2025T1.html`. Se abre con doble clic; necesita internet para cargar el motor 3D (three.js y 3d-force-graph desde esm.sh, con versiones fijadas). Añadiendo `#BTC` al final de la dirección se abre con esa moneda elegida.
+
+**Reglas:**
+
+- **En git van las plantillas, no las salidas.** `visualizacion/<visor>/plantilla.html` lleva un marcador (`/*DATA*/null`) donde el comando inyecta los datos; `visualizacion/salida/` está en `.gitignore`. Un visor con los números de una caché concreta no se commitea (§6.2: los datos no se commitean), y así cada uno lo regenera con los suyos.
+- **La lógica vive en `src/miax/viz/`** (§6.3): preparar los datos, rellenar la plantilla y la CLI. La plantilla solo pinta lo que recibe; no calcula nada del TFM.
+- **El grafo que se pinta es el del pipeline**, no uno hecho a mano: mismo factor, mismo FDR y misma poda que el resto (D-54, D-58). Si un filtro del visor oculta aristas, es solo para la vista y lo dice.
+- **Versiones de librerías fijadas** en el import map de la plantilla. Si se suben, se prueba antes que el visor sigue abriendo (ya pasó: three 0.170 rompía 3d-force-graph).
+- **Diseño:** colores de BME (azul marino `#002961`), logo y «MIAX 14». Skill `frontend-design`.
+- Instrucciones de uso y de cómo mejorarlo en [visualizacion/README.md](visualizacion/README.md).

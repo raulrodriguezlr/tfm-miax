@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MIAX 14 · Grafo de lead-lag 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@700&display=swap" rel="stylesheet" />
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      :root { --nv: #002961; --ink: #e8f0ff; --mu: #8fa6c8; --out: #5ce1ff; --in: #ffb020; --glass: rgba(10, 28, 64, 0.55); --line: rgba(156, 195, 255, 0.18); }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #000814; color: var(--ink); font-family: "Noto Sans", "Segoe UI", sans-serif; }
+      #bg { position: fixed; inset: 0; background: radial-gradient(1200px 800px at 30% 20%, #0b2a5e 0%, #021434 45%, #000814 100%); }
+      #graph { position: fixed; inset: 0; }
+      .glass { background: var(--glass); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); }
+
+      #head { position: fixed; left: 32px; top: 28px; pointer-events: none; }
+      #head .k { font-size: 14px; font-weight: 700; letter-spacing: .18em; color: #9cc3ff; text-transform: uppercase; }
+      #head h1 { font: 700 40px/1.1 "Noto Serif", Georgia, serif; margin-top: 8px; text-shadow: 0 2px 30px rgba(92, 225, 255, 0.25); }
+      #head .s { font-size: 17px; color: var(--mu); margin-top: 10px; }
+      #head .s b { color: var(--ink); }
+
+      #panel { position: fixed; right: 28px; top: 28px; width: 380px; max-height: calc(100% - 140px); overflow: auto; padding: 24px 24px 18px; opacity: 0; transform: translateX(30px); transition: opacity .35s ease, transform .35s ease; pointer-events: none; }
+      #panel.on { opacity: 1; transform: none; pointer-events: auto; }
+      #panel .cat { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; }
+      #panel h2 { font: 700 46px/1 "Noto Serif", Georgia, serif; margin: 12px 0 6px; }
+      #panel .stats { display: flex; gap: 12px; margin: 14px 0 18px; }
+      #panel .st { flex: 1; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+      #panel .st .n { font: 700 30px/1 "Noto Serif", Georgia, serif; }
+      #panel .st .l { font-size: 13px; color: var(--mu); margin-top: 6px; }
+      #panel h3 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; margin: 16px 0 8px; }
+      #panel h3.o { color: var(--out); } #panel h3.i { color: var(--in); }
+      .it { display: grid; grid-template-columns: 92px 1fr 104px; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; cursor: pointer; border-radius: 8px; }
+      .it:hover { background: rgba(255, 255, 255, 0.06); }
+      .it .nm { font-weight: 700; padding-left: 6px; }
+      .it .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+      .it .bar i { display: block; height: 100%; border-radius: 4px; }
+      .it .v { text-align: right; color: var(--mu); font-variant-numeric: tabular-nums; }
+      .empty { color: var(--mu); font-size: 14px; padding: 4px 6px; }
+
+      #legend { position: fixed; left: 32px; bottom: 28px; padding: 16px 18px; width: 300px; }
+      #legend .t { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mu); margin-bottom: 10px; }
+      #legend .g { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 14px; }
+      #legend .g span { display: flex; align-items: center; gap: 8px; cursor: pointer; opacity: .95; }
+      #legend .g span.off { opacity: .3; }
+      #legend .g i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+      #legend .dir { display: flex; gap: 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--mu); }
+      #legend .dir b.o { color: var(--out); } #legend .dir b.i { color: var(--in); }
+
+      #ctrl { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 14px 22px; display: flex; align-items: center; gap: 22px; font-size: 14px; }
+      #ctrl label { color: var(--mu); }
+      #ctrl output { font-weight: 700; min-width: 190px; display: inline-block; }
+      input[type=range] { -webkit-appearance: none; appearance: none; width: 220px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #2f6db5, #5ce1ff); outline: none; }
+      input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #5ce1ff; cursor: pointer; }
+      button { font: 600 14px "Noto Sans", sans-serif; color: var(--ink); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; transition: background .2s; }
+      button:hover { background: rgba(255, 255, 255, 0.16); }
+      button.on { background: rgba(92, 225, 255, 0.22); border-color: rgba(92, 225, 255, 0.5); }
+
+      #brand { position: fixed; right: 28px; bottom: 28px; display: flex; align-items: center; gap: 14px; padding: 10px 16px; }
+      #brand img { height: 36px; background: #fff; border-radius: 8px; padding: 5px 8px; }
+      #brand span { font-weight: 700; letter-spacing: .08em; }
+      #hint { position: fixed; left: 50%; top: 30px; transform: translateX(-50%); font-size: 14px; color: var(--mu); padding: 8px 16px; transition: opacity .5s; }
+      #tip { position: fixed; pointer-events: none; padding: 6px 10px; font-size: 13px; border-radius: 8px; background: rgba(0, 8, 20, .85); border: 1px solid var(--line); opacity: 0; transition: opacity .15s; }
+      #err { position: fixed; inset: 0; display: none; place-items: center; text-align: center; color: var(--mu); font-size: 18px; }
+    </style>
+  </head>
+  <body>
+    <div id="bg"></div>
+    <div id="graph"></div>
+
+    <div id="head">
+      <div class="k">MIAX 14 · TFM · Lead-lag entre criptoactivos</div>
+      <h1 id="h-t">Quién adelanta a quién</h1>
+      <div class="s"><b id="h-n"></b> monedas · <b id="h-e"></b> aristas tras la poda · la flecha va de quien adelanta a quien sigue</div>
+    </div>
+    <div id="hint" class="glass">Pulsa una moneda · arrastra para girar · rueda para acercar · Esc para salir</div>
+
+    <aside id="panel" class="glass">
+      <span id="p-cat" class="cat"></span>
+      <h2 id="p-name"></h2>
+      <div class="stats">
+        <div class="st"><div class="n" id="p-out" style="color:var(--out)"></div><div class="l">monedas a las que adelanta</div></div>
+        <div class="st"><div class="n" id="p-in" style="color:var(--in)"></div><div class="l">monedas a las que sigue</div></div>
+      </div>
+      <div style="font-size:13px;color:var(--mu)">Correlación con signo · ′ = minutos de retardo si es más de 1</div>
+      <h3 class="o">Adelanta a</h3><div id="p-lo"></div>
+      <h3 class="i">Sigue a</h3><div id="p-li"></div>
+    </aside>
+
+    <div id="legend" class="glass">
+      <div class="t">Categoría · pulsa para filtrar</div>
+      <div class="g" id="lg"></div>
+      <div class="dir"><span><b class="o">━</b> adelanta a</span><span><b class="i">━</b> sigue a</span></div>
+    </div>
+
+    <div id="ctrl" class="glass">
+      <label for="thr">Fuerza mínima</label>
+      <input id="thr" type="range" min="0" max="100" value="0" />
+      <output id="thr-o"></output>
+      <button id="rot" class="on">Girar</button>
+      <button id="reset">Vista inicial</button>
+    </div>
+
+    <div id="brand" class="glass"><img src="../img/bme.png" alt="Instituto BME" /><span>MIAX 14</span></div>
+    <div id="tip"></div>
+    <div id="err">No se ha podido cargar el motor 3D (hace falta conexión a internet).</div>
+
+    <script type="importmap">
+      { "imports": { "three": "https://esm.sh/three@0.187.0", "three/": "https://esm.sh/three@0.187.0/" } }
+    </script>
+    <script type="module">
+      import * as THREE from "three";
+      import ForceGraph3D from "https://esm.sh/3d-force-graph@1.80.3?external=three";
+      import SpriteText from "https://esm.sh/three-spritetext@1?external=three";
+      import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+
+      const DATA = /*DATA*/null;
+      const CAT = { l1: ["L1", "#4f8df7"], l2: ["L2", "#8b7bff"], defi: ["DeFi", "#2ec4b6"], meme: ["Meme", "#f472b6"], ai: ["IA", "#a3e635"], infra: ["Infra", "#38bdf8"], gaming: ["Gaming", "#fb923c"], exchange: ["Exchange", "#facc15"], otra: ["Otra", "#94a3b8"] };
+      const OUT = "#5ce1ff", IN = "#ffb020";
+      const $ = (id) => document.getElementById(id);
+      document.title += " · " + DATA.fold; $("h-t").textContent += " · " + DATA.fold; $("h-n").textContent = DATA.nodes.length;
+
+      // Sin monedas no se construye el grafo.
+      if (!DATA.nodes.length) {
+        $("err").textContent = "Este trimestre no tiene monedas que pintar."; $("err").style.display = "grid";
+        throw new Error("grafo vacio");
+      }
+
+      // Indices de vecinos por nodo (entrantes y salientes) para iluminar al seleccionar.
+      const byId = new Map(DATA.nodes.map((n) => [n.id, n]));
+      DATA.nodes.forEach((n) => { n.outL = []; n.inL = []; });
+      DATA.links.forEach((l) => { byId.get(l.source).outL.push(l); byId.get(l.target).inL.push(l); });
+      // Guardas: sin aristas wMin = wMax = 0; span y oMax nunca son 0 (evita 0/0).
+      const ws = DATA.links.map((l) => l.w);
+      const wMax = ws.length ? Math.max(...ws) : 0, wMin = ws.length ? Math.min(...ws) : 0;
+      const span = (wMax - wMin) || 1;
+      const oMax = Math.max(...DATA.nodes.map((n) => n.out), 1e-9);
+
+      let sel = null, hov = null, thr = wMin, hiddenCats = new Set();
+      const sid = (x) => (typeof x === "object" ? x.id : x);
+      const visibleLink = (l) => l.w >= thr && !hiddenCats.has(byId.get(sid(l.source)).cat) && !hiddenCats.has(byId.get(sid(l.target)).cat);
+      const focus = () => sel || hov;
+      function role(l) {
+        const f = focus(); if (!f) return 0;
+        if (sid(l.source) === f.id) return 1;
+        if (sid(l.target) === f.id) return -1;
+        return 0;
+      }
+      function nodeActive(n) {
+        const f = focus(); if (!f) return true;
+        if (n.id === f.id) return true;
+        return f.outL.some((l) => sid(l.target) === n.id && visibleLink(l)) || f.inL.some((l) => sid(l.source) === n.id && visibleLink(l));
+      }
+
+      // Halo: textura radial con mezcla aditiva para que cada esfera brille.
+      const haloTex = (() => {
+        const c = document.createElement("canvas"); c.width = c.height = 128;
+        const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, "rgba(255,255,255,0.9)"); r.addColorStop(0.25, "rgba(255,255,255,0.35)"); r.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+      })();
+      const radius = (n) => 2.2 + 7.5 * Math.sqrt(n.out / oMax);
+      function makeNode(n) {
+        const col = new THREE.Color(CAT[n.cat] ? CAT[n.cat][1] : CAT.otra[1]);
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.28, roughness: 0.35, metalness: 0.1, transparent: true });
+        const sph = new THREE.Mesh(new THREE.SphereGeometry(radius(n), 32, 24), mat);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.32 }));
+        halo.scale.setScalar(radius(n) * 3.8);
+        const label = new SpriteText(n.id, 5.2, "#ffffff");
+        label.fontFace = "Noto Sans, Segoe UI, sans-serif"; label.fontWeight = "700";
+        label.position.y = radius(n) + 5; label.material.depthWrite = false;
+        g.add(halo, sph, label);
+        n.__parts = { mat, halo, label };
+        return g;
+      }
+      function restyle() {
+        DATA.nodes.forEach((n) => {
+          if (!n.__parts) return;
+          const on = nodeActive(n) && !hiddenCats.has(n.cat), me = focus() && n.id === focus().id;
+          n.__parts.mat.opacity = on ? 1 : 0.12;
+          n.__parts.mat.emissiveIntensity = me ? 0.45 : on ? 0.28 : 0.05;
+          n.__parts.halo.material.opacity = me ? 0.5 : on ? 0.32 : 0.03;
+          n.__parts.label.material.opacity = on ? 1 : 0.15;
+        });
+        G.linkColor(G.linkColor()).linkWidth(G.linkWidth()).linkDirectionalParticles(G.linkDirectionalParticles()).linkVisibility(G.linkVisibility());
+      }
+
+      let G;
+      try {
+        G = ForceGraph3D({ controlType: "orbit" })($("graph"))
+          .backgroundColor("#00081a").showNavInfo(false).width(innerWidth).height(innerHeight)
+          .graphData({ nodes: DATA.nodes, links: DATA.links })
+          .nodeId("id")
+          .nodeThreeObject(makeNode)
+          .nodeLabel(() => "")
+          .linkVisibility(visibleLink)
+          .linkColor((l) => { const r = role(l); if (r === 1) return OUT; if (r === -1) return IN; return focus() ? "rgba(120,150,200,0.05)" : "rgba(156,195,255,0.22)"; })
+          .linkOpacity(0.9)
+          .linkWidth((l) => (role(l) ? 0.6 + 2.6 * (l.w - wMin) / span : 0.25))
+          .linkCurvature(0.12)
+          .linkDirectionalArrowLength((l) => (role(l) ? 4.5 : 2))
+          .linkDirectionalArrowRelPos(0.92)
+          .linkDirectionalArrowColor((l) => { const r = role(l); return r === 1 ? OUT : r === -1 ? IN : focus() ? "rgba(120,150,200,0.05)" : "rgba(156,195,255,0.35)"; })
+          .linkDirectionalParticles((l) => (role(l) ? 3 : 0))
+          .linkDirectionalParticleWidth((l) => 1.4 + 2.4 * (l.w - wMin) / span)
+          .linkDirectionalParticleSpeed((l) => 0.004 + 0.01 * (l.w - wMin) / span)
+          .linkDirectionalParticleColor((l) => (role(l) === 1 ? OUT : IN))
+          .d3VelocityDecay(0.25)
+          .warmupTicks(80)
+          .cooldownTime(6000)
+          .onNodeHover((n) => { document.body.style.cursor = n ? "pointer" : ""; if (!sel) { hov = n || null; restyle(); } })
+          .onNodeClick((n) => select(n))
+          .onBackgroundClick(() => select(null));
+        G.d3Force("charge").strength(-140);
+        G.d3Force("link").distance((l) => 70 - 30 * (l.w - wMin) / span);
+        G.scene().add(new THREE.AmbientLight(0xbfd4ff, 0.7));
+        const key = new THREE.PointLight(0xffffff, 1.2, 0, 0); key.position.set(200, 300, 300); G.scene().add(key);
+        const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.32);
+        G.postProcessingComposer().addPass(bloom);
+      } catch (e) {
+        console.error(e); $("err").style.display = "grid";
+      }
+
+      // Panel lateral con las aristas de la moneda elegida.
+      function list(el, links, other, color) {
+        const rows = links.filter(visibleLink).sort((a, b) => b.w - a.w);
+        el.innerHTML = rows.length ? "" : '<div class="empty">Ninguna con este filtro</div>';
+        rows.forEach((l) => {
+          const o = byId.get(sid(l[other]));
+          const d = document.createElement("div"); d.className = "it";
+          const nm = document.createElement("span"); nm.className = "nm"; nm.style.color = (CAT[o.cat] || CAT.otra)[1]; nm.textContent = o.id;
+          const bar = document.createElement("span"); bar.className = "bar";
+          const fill = document.createElement("i"); fill.style.width = (25 + 75 * (l.w - wMin) / span) + "%"; fill.style.background = color; bar.appendChild(fill);
+          const v = document.createElement("span"); v.className = "v";
+          v.textContent = (l.sign > 0 ? "+" : "−") + l.w.toFixed(3).replace(".", ",") + (l.lag > 1 ? " · " + l.lag + "′" : "");
+          d.append(nm, bar, v);
+          d.onclick = () => select(o);
+          el.appendChild(d);
+        });
+        return rows.length;
+      }
+      function select(n) {
+        sel = n; hov = null; restyle();
+        const p = $("panel");
+        if (!n) { p.classList.remove("on"); return; }
+        $("hint").style.opacity = 0;
+        $("p-name").textContent = n.id;
+        const c = CAT[n.cat] || CAT.otra; const cat = $("p-cat");
+        cat.textContent = c[0]; cat.style.background = c[1] + "33"; cat.style.color = c[1];
+        $("p-out").textContent = list($("p-lo"), n.outL, "target", OUT);
+        $("p-in").textContent = list($("p-li"), n.inL, "source", IN);
+        p.classList.add("on");
+        // Acerca la camara al nodo sin perder de vista a sus vecinos.
+        const d = 280, k = 1 + d / Math.hypot(n.x || 1, n.y || 1, n.z || 1);
+        G.cameraPosition({ x: (n.x || 1) * k, y: (n.y || 1) * k, z: (n.z || 1) * k }, n, 1400);
+      }
+
+      // Leyenda con filtro por categoria.
+      const cats = [...new Set(DATA.nodes.map((n) => n.cat))].sort((a, b) => DATA.nodes.filter((n) => n.cat === b).length - DATA.nodes.filter((n) => n.cat === a).length);
+      cats.forEach((c) => {
+        const s = document.createElement("span");
+        const dot = document.createElement("i"); dot.style.background = dot.style.color = CAT[c][1];
+        s.append(dot, CAT[c][0] + " · " + DATA.nodes.filter((n) => n.cat === c).length);
+        s.onclick = () => { hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c); s.classList.toggle("off"); restyle(); if (sel) select(sel); };
+        $("lg").appendChild(s);
+      });
+
+      // Filtro de fuerza: oculta aristas debiles solo en la vista; los datos no cambian.
+      const thrIn = $("thr"), thrOut = $("thr-o");
+      function setThr() {
+        thr = wMin + span * (thrIn.value / 100) * 0.9;
+        const n = DATA.links.filter(visibleLink).length;
+        thrOut.textContent = "|corr| ≥ " + thr.toFixed(3).replace(".", ",") + " · " + n + " aristas";
+        $("h-e").textContent = n; restyle(); if (sel) select(sel);
+      }
+      thrIn.oninput = setThr; setThr();
+
+      // Giro automatico suave cuando no hay seleccion.
+      let rot = true, ang = 0;
+      $("rot").onclick = (e) => { rot = !rot; e.currentTarget.classList.toggle("on", rot); };
+      const R = 420;
+      function initial() { select(null); G.cameraPosition({ x: 0, y: 60, z: R }, { x: 0, y: 0, z: 0 }, 1200); ang = 0; }
+      $("reset").onclick = initial;
+      addEventListener("keydown", (e) => { if (e.key === "Escape") select(null); if (e.key === "r" || e.key === "R") $("rot").click(); });
+      (function spin() {
+        if (G && rot && !sel) { ang += 0.0016; G.cameraPosition({ x: R * Math.sin(ang), y: 60, z: R * Math.cos(ang) }); }
+        requestAnimationFrame(spin);
+      })();
+      addEventListener("resize", () => G && G.width(innerWidth).height(innerHeight));
+      setTimeout(() => G && G.cameraPosition({ x: 0, y: 60, z: R }), 50);
+      // #MONEDA en la URL abre la vista con esa moneda elegida (util para la demo).
+      const pre = decodeURIComponent(location.hash.slice(1)).toUpperCase();
+      if (pre && byId.has(pre)) setTimeout(() => select(byId.get(pre)), 2500);
+    </script>
+  </body>
+</html>
