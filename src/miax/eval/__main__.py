@@ -1,7 +1,7 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study` y `epps-control`.
+`prune-study`, `epps-control` y `raw-graph`.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from miax.eval.prune_study import (
     summarize_pruning,
     write_pruning_tables,
 )
+from miax.eval.raw_graph import study_raw_graph, write_raw_graph_tables
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -185,6 +186,27 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     epps.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    raw = subparsers.add_parser(
+        "raw-graph",
+        description="Grafo de lead-lag con retornos crudos (sin residualizar) y cuanto lidera BTC.",
+    )
+    raw.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    raw.add_argument("--anchor", default="BTCUSDT", help="Moneda ancla (por defecto BTCUSDT).")
+    raw.add_argument(
+        "--engine",
+        default="fft",
+        choices=["direct", "fft"],
+        help="Motor del nulo (por defecto fft; da el mismo nulo que direct).",
+    )
+    raw.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    raw.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
     return parser
 
 
@@ -369,6 +391,32 @@ def _run_epps_control(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_raw_graph(args: argparse.Namespace) -> int:
+    """Subcomando `raw-graph`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.anchor:
+        logger.error("Hace falta una moneda en --anchor")
+        return 2
+    try:
+        result = study_raw_graph(
+            args.tests, anchor=args.anchor, engine=args.engine, rebuild=args.rebuild
+        )
+        write_raw_graph_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio del grafo crudo: %s", exc)
+        return 1
+    logger.info("Resumen por fold del grafo crudo:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -413,6 +461,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "market-lag": _run_market_lag,
     "prune-study": _run_prune_study,
     "epps-control": _run_epps_control,
+    "raw-graph": _run_raw_graph,
 }
 
 
