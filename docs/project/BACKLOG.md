@@ -27,7 +27,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | [8. GNN temporal](#épica-8--gnn-temporal) | 115–130 | C | El modelo de grafos |
 | [9. Validación](#épica-9--validación-sin-fuga-de-datos) | 131–142 | C | Purga, embargo, métricas |
 | [10. Test económico](#épica-10--test-económico) | 143–158 | C | ¿Sobrevive a los costes? |
-| [11. Dashboard](#épica-11--dashboard) | 159–172 | Todos | Interfaz de resultados |
+| [11. Dashboard](#épica-11--dashboard) | 159–172, 232 | Todos | Interfaz de resultados |
 | [12. Reproducibilidad](#épica-12--reproducibilidad) | 173–182 | A | Que se pueda replicar |
 | [13. Memoria y defensa](#épica-13--memoria-y-defensa) | 183–196 (+200 exploratorio) | Todos | El documento y el pitch |
 | [14. Extensiones](#épica-14--extensiones-y-valor-añadido) | 219–226 | Todos | Externos (oro, plata, euro), futuros y macro |
@@ -331,6 +331,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | MIAX-170 | Accesibilidad: contraste, foco y navegación por teclado | 169 | Auditoría básica en verde |
 | MIAX-171 | Tests del frontend | 168 | Las vistas críticas tienen test |
 | MIAX-172 | Documentar cómo lanzar el dashboard | 171 | Un comando en el README |
+| MIAX-232 | Visor 3D interactivo del grafo de lead-lag de un trimestre, en `visualizacion/`: al pulsar una moneda se iluminan a quién adelanta y a quién sigue | 068 | `python -m miax.viz graph-3d --test 2025-01-01` genera desde la caché local un HTML que se abre con doble clic; la plantilla se versiona y las salidas no; documentado en CLAUDE.md. Base para 163 |
 
 ---
 
