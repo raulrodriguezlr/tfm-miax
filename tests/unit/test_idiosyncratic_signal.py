@@ -579,6 +579,7 @@ def test_registry_has_all_subcommands() -> None:
         "factor-sensitivity",
         "prune-study",
         "epps-control",
+        "raw-graph",
     }
 
 

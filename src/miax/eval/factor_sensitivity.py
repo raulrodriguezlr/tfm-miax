@@ -167,6 +167,34 @@ class FactorFitError(ValueError):
     """El factor no se pudo ajustar en el train de un fold."""
 
 
+def returns_edges(
+    returns: pd.DataFrame,
+    *,
+    alpha: float = 0.05,
+    fdr_method: str = "bh",
+    min_abs_corr: float = 0.0,
+    max_lag: int = 5,
+    n_shifts: int = 199,
+    min_obs: int = 1000,
+    min_shift_rows: int = 1440,
+    engine: str = "direct",
+) -> pd.DataFrame:
+    """Aristas de lead-lag (p-valor, FDR y `build_edges`) de unos retornos o residuos dados."""
+    # Funcion sobre la matriz recibida: no ajusta nada con otros datos, asi que no hay fuga.
+    table = lead_lag_pvalues(
+        returns,
+        max_lag=max_lag,
+        n_shifts=n_shifts,
+        min_obs=min_obs,
+        min_shift_rows=min_shift_rows,
+        engine=engine,  # type: ignore[arg-type]
+    )
+    return build_edges(
+        fdr_table(table, alpha, method=fdr_method),  # type: ignore[arg-type]
+        min_abs_corr=min_abs_corr,
+    )
+
+
 def fold_edges(
     fold: FoldData,
     make_model: Callable[[], FactorModel],
@@ -185,16 +213,15 @@ def fold_edges(
     fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
     if fit.n_failed:
         raise FactorFitError("ajuste del factor fallido")
-    table = lead_lag_pvalues(
+    return returns_edges(
         fit.residuals,
+        alpha=alpha,
+        fdr_method=fdr_method,
+        min_abs_corr=min_abs_corr,
         max_lag=max_lag,
         n_shifts=n_shifts,
         min_obs=min_obs,
         min_shift_rows=min_shift_rows,
-    )
-    return build_edges(
-        fdr_table(table, alpha, method=fdr_method),  # type: ignore[arg-type]
-        min_abs_corr=min_abs_corr,
     )
 
 
