@@ -1,7 +1,7 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study`, `epps-control`, `raw-graph` y `raw-vs-residual`.
+`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual` y `network-metrics`.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from miax.eval.factor_sensitivity import (
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
+from miax.eval.network_study import study_network, write_network_tables
 from miax.eval.prune_study import (
     CALIBRATION_TESTS,
     DEFAULT_MAX_DENSITY,
@@ -232,6 +233,23 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     rvr.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    net = subparsers.add_parser(
+        "network-metrics",
+        description="Grado, fuerza, influencia y reciprocidad del grafo de lead-lag por fold.",
+    )
+    net.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    net.add_argument(
+        "--top-k", type=int, default=5, help="Tamano del top de lideres por fold (por defecto 5)."
+    )
+    net.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    net.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
     return parser
 
 
@@ -480,6 +498,31 @@ def _run_raw_vs_residual(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_network_metrics(args: argparse.Namespace) -> int:
+    """Subcomando `network-metrics`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.top_k < 1:
+        logger.error("Hacen falta trimestres y --top-k >= 1")
+        return 2
+    try:
+        result = study_network(args.tests, top_k=args.top_k, rebuild=args.rebuild)
+        write_network_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de metricas de red: %s", exc)
+        return 1
+    logger.info("Resumen por fold de la red:\n%s", result.folds.to_string(index=False))
+    logger.info("Monedas que mas adelantan:\n%s", result.leaders.head(10).to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -526,6 +569,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "epps-control": _run_epps_control,
     "raw-graph": _run_raw_graph,
     "raw-vs-residual": _run_raw_vs_residual,
+    "network-metrics": _run_network_metrics,
 }
 
 

@@ -581,6 +581,7 @@ def test_registry_has_all_subcommands() -> None:
         "epps-control",
         "raw-graph",
         "raw-vs-residual",
+        "network-metrics",
     }
 
 
