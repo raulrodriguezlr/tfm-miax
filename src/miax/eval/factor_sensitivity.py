@@ -206,6 +206,7 @@ def fold_edges(
     n_shifts: int = 199,
     min_obs: int = 1000,
     min_shift_rows: int = 1440,
+    engine: str = "direct",
 ) -> pd.DataFrame:
     """Aristas de lead-lag de un fold con los residuos de un factor; ValueError si algo falla."""
     # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
@@ -222,6 +223,7 @@ def fold_edges(
         n_shifts=n_shifts,
         min_obs=min_obs,
         min_shift_rows=min_shift_rows,
+        engine=engine,
     )
 
 
