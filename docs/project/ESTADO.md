@@ -11,6 +11,7 @@
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
 | Raúl | MIAX-073 | `feature/MIAX-073` | 2026-12-09 | en review |
+| Piettro | MIAX-074 | `feature/MIAX-074` | 2026-12-10 | en curso |
 
 **Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.39` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; este PR será `.40`)
 
@@ -99,7 +100,7 @@ El contrato que evita que unos bloqueen a otros. **Si cambias una, avisas antes,
 | Interfaz | Qué se entrega | Formato | Estado |
 |---|---|---|---|
 | `A → B` | Un panel por periodo del universo: `return`, `realized_vol`, `rel_volume`, `rel_trades` y `valid` | objeto `Panel` (D-24); caché Parquet, un directorio por periodo y un fichero por feature (D-26) | **definido** (MIAX-044): contrato en `docs/datos/contrato-a-b.md`, validado por `validate_panel` en `build_panel` y `load_panel` |
-| `B → C` | Matriz de adyacencia por *fold* | `.npz` + metadatos de retardo | sin definir |
+| `B → C` | Grafo de lead-lag por *fold*: pesos, correlaciones con signo y retardos N×N, fila = quien adelanta, estimado solo con datos anteriores al test | objeto `FoldGraph`; un `.npz` por fold sin pickle (`weight`, `corr`, `lag`, `meta`) en `data/processed/graphs/` (D-??) | **definido** (MIAX-074): contrato en `docs/datos/contrato-b-c.md`, validado por `validate_fold_graph` en `build_fold_graph`, `save_fold_graph` y `load_fold_graph` |
 
 ---
 
@@ -126,6 +127,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-10 · Piettro · MIAX-074
+- **Hecho:** `src/miax/graph/contract.py` (`FoldGraph`, `build_fold_graph`, `validate_fold_graph`, `save_fold_graph`, `load_fold_graph`, `graph_path`, `GRAPH_FORMAT_VERSION`, `GRAPH_DIR`), exportado desde `miax.graph`; tests en `tests/unit/test_graph_contract.py` (incluye uno que comprueba que el documento y el código no se desincronizan) y documento `docs/datos/contrato-b-c.md`. No se toca `build_adjacency` ni `lag_matrix`: se reutilizan.
+- **Decisión:** D-?? (contrato `B → C`): un `FoldGraph` por fold con `weight` (`|corr|`), `corr` con signo y `lag` en N×N, **fila = quien adelanta, columna = quien sigue**, 0 = sin arista también en `lag` (en una arista el retardo es ≥ 1); un solo `.npz` por fold sin pickle, con `meta` en JSON, escritura atómica y versión de formato 1. **Antifuga dentro del contrato:** `estimation_end <= test_start`, y se comprueba al construir, guardar y cargar.
+- **Ojo:** los estudios 067–073 construyen el grafo sobre el test y **no** pasan por este contrato; el grafo estimado sobre train es la MIAX-137. Cambiar el contrato se avisa antes (§3).
+- **Pendiente:** El área C ya puede empezar la 117 (`edge_index`/`edge_weight` desde `FoldGraph`); la 137 generará los grafos reales por fold. Humo real con la caché local, a cargo de Piettro antes del PR.
 
 ### 2026-12-09 · Raúl · MIAX-073
 - **Hecho:** `src/miax/graph/network.py` (`node_metrics`, `graph_metrics`) y `src/miax/eval/network_study.py` (`study_network`, `summarize_leaders`, `write_network_tables`) con el subcomando `python -m miax.eval network-metrics`; tests en `tests/unit/test_network.py` y `tests/unit/test_network_study.py`. Documento `docs/datos/metricas-red.md`. En `test_idiosyncratic_signal.py` solo se añade `network-metrics` a la lista de subcomandos.
