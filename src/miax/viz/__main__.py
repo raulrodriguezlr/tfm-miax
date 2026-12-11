@@ -1,10 +1,11 @@
-"""CLI de las figuras y tablas: `raw-correlation`, `factor-comparison`, `graph-3d` y otras."""
+"""CLI de las figuras y tablas: `raw-correlation`, `graph-3d`, `lead-lag-graph` y otras."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 import pandas as pd
 
@@ -15,6 +16,7 @@ from miax.utils.config import ConfigError
 from miax.viz.correlation_before_after import build_correlation_before_after_report
 from miax.viz.factor_comparison import build_factor_comparison_report
 from miax.viz.graph3d import VISOR_OUT_DIR, build_graph3d
+from miax.viz.lead_lag_graph import DEFAULT_TOP_K, build_lead_lag_graph_report
 from miax.viz.raw_correlation import build_raw_correlation_report
 
 logger = get_logger(__name__)
@@ -101,6 +103,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Carpeta de salida (por defecto {VISOR_OUT_DIR}).",
     )
     graph.add_argument("--rebuild", action="store_true", help="Reconstruye el panel de la cache.")
+    lead_lag = subparsers.add_parser(
+        "lead-lag-graph",
+        description="Figura de memoria del grafo de lead-lag de un trimestre de test.",
+    )
+    lead_lag.add_argument(
+        "--test",
+        default=DEFAULT_PERIOD,
+        help="Inicio del trimestre de test, YYYY-MM-DD en UTC (por defecto 2025-01-01).",
+    )
+    lead_lag.add_argument(
+        "--nodes-table",
+        default=None,
+        help="network_nodes.csv de `python -m miax.eval network-metrics`; sin el, se calcula.",
+    )
+    lead_lag.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye el panel de la cache."
+    )
     return parser
 
 
@@ -195,12 +214,49 @@ def _run_graph_3d(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_lead_lag_graph(args: argparse.Namespace) -> int:
+    """Subcomando `lead-lag-graph`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        test_start = pd.Timestamp(args.test, tz="UTC")
+        fold_windows(test_start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    nodes = None
+    if args.nodes_table is not None:
+        path = Path(args.nodes_table)
+        if not path.is_file():
+            logger.error("No existe la tabla de nodos: %s", path)
+            return 2
+        try:
+            nodes = pd.read_csv(path)
+        except (ValueError, OSError) as exc:
+            logger.error("No se puede leer la tabla de nodos %s: %s", path, exc)
+            return 2
+        missing = [c for c in ("fold", "symbol", "rank_out") if c not in nodes.columns]
+        if missing:
+            logger.error("Faltan columnas %s en la tabla de nodos %s", missing, path)
+            return 2
+    try:
+        paths = build_lead_lag_graph_report(
+            test_start, nodes=nodes, top_k=DEFAULT_TOP_K, rebuild=args.rebuild
+        )
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la figura del grafo de lead-lag: %s", exc)
+        return 1
+    logger.info("Figura: %s; tabla: %s", paths.png, paths.csv)
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-correlation": _run_raw_correlation,
     "factor-comparison": _run_factor_comparison,
     "correlation-before-after": _run_correlation_before_after,
     "graph-3d": _run_graph_3d,
+    "lead-lag-graph": _run_lead_lag_graph,
 }
 
 

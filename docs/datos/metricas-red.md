@@ -79,3 +79,23 @@ Puesto de BTC por trimestre: 17, 10, 9, 10, 6, 10, 4, 9, 15, 9, 3 y 15. Puesto d
 - **No dice si el liderazgo se puede aprovechar:** que ETH adelante a otras en 7 trimestres no implica que se pueda operar; eso lo responden los modelos y el test económico (Épicas 7 a 10).
 - **La estabilidad del grafo entre trimestres** se mide con más cuidado en la Épica 6.
 - Las métricas dependen de la poda (D-58): con otro suelo o máximo de entrantes cambian los grados y las fuerzas. No se ha medido cuánto cambia el orden de los líderes.
+
+## 6. Figura de memoria (MIAX-076)
+
+Una sola figura con tres paneles, que dibuja el grafo de D-54 con la poda de D-58 (convención D-47: la flecha va de quien adelanta a quien sigue).
+
+- **(a) Grafo del trimestre** (por defecto 2025T1). Las monedas van en círculo, BTC arriba y luego por categoría; el área de cada nodo es su fuerza de salida y el color, su categoría. Cada arista es una flecha, más gruesa y opaca cuanto mayor es `|corr|`; roja si la correlación es positiva y azul si es negativa, los mismos colores que en (b). Las monedas sin ninguna arista salen huecas, y las 5 primeras por `rank_out` llevan la etiqueta en negrita.
+- **(b) Matriz de adyacencia** del mismo trimestre y en el mismo orden: fila = quien adelanta, columna = quien sigue, color = correlación con signo. Blanco es "sin arista", no un dato que falta.
+- **(c) Liderazgo en los 12 folds de D-37.** Puesto por fuerza de salida de las monedas que entran en el top 5 en algún fold; las celdas del top 5 llevan recuadro y el gris indica que la moneda no estaba en el universo de ese trimestre.
+
+Se genera con:
+
+```bash
+python -m miax.viz lead-lag-graph --test 2025-01-01 [--nodes-table reports/tables/network_nodes.csv] [--rebuild]
+```
+
+Criterio de top (como en 073): si la tabla trae `out_strength`, una moneda con `out_strength <= 0` no cuenta como top aunque su puesto sea bajo.
+
+Sin `--nodes-table` calcula las métricas de los 12 folds (unos 10 minutos). Escribe `reports/figures/lead_lag_graph_2025-01-01_1m.png` y `.pdf`, y la tabla por moneda del fold en `reports/tables/lead_lag_graph_2025-01-01_1m.csv`.
+
+**Resultado (2025T1, caché completa, 2026-12-11):** 39 monedas y 278 aristas, las mismas que D-54 y D-58; BNB es la única moneda aislada. Las cinco que más adelantan, en negrita en (a), son AAVE, BOME, PEOPLE, HBAR y ORDI. En (c) salen 40 de las 90 monedas que pasan por algún fold: el liderazgo rota tanto que casi la mitad entra alguna vez en el top 5, y solo ETH (7 veces), PEPE (5) y SHIB (4) repiten a menudo. La tabla de los 12 folds coincide con la de §3.
