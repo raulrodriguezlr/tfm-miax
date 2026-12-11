@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from miax.eval.beta_study import fold_windows, load_fold
+from miax.eval.beta_study import FoldData, fold_windows, load_fold
 from miax.eval.factor_sensitivity import fold_edges
 from miax.features.factor_mean import MeanFactor
 from miax.features.panel_store import PANEL_DIR
@@ -98,6 +98,15 @@ def _quarter_label(test_start: pd.Timestamp) -> str:
     return f"{test_start.year}T{(test_start.month - 1) // 3 + 1}"
 
 
+def fold_categories(universe: pd.DataFrame, fold: FoldData) -> dict[str, str]:
+    """Categoria de cada moneda conservada del fold, segun el universo de su trimestre de test."""
+    rows = universe[
+        universe["period_start"].map(lambda m: pd.Timestamp(m) == fold.test_start)
+        & universe["symbol"].isin(fold.kept)
+    ]
+    return dict(zip(rows["symbol"], rows["category"], strict=False))
+
+
 def build_graph3d(
     test_start: pd.Timestamp,
     *,
@@ -123,11 +132,7 @@ def build_graph3d(
         min_abs_corr=min_abs_corr,
         max_in_degree=max_in_degree,
     )
-    rows = frame[
-        frame["period_start"].map(lambda m: pd.Timestamp(m) == fold.test_start)
-        & frame["symbol"].isin(fold.kept)
-    ]
-    categories = dict(zip(rows["symbol"], rows["category"], strict=False))
+    categories = fold_categories(frame, fold)
     data = graph3d_data(edges, fold.kept, categories, label=_quarter_label(fold.test_start))
     text = resolve_repo_path(template).read_text(encoding="utf-8")
     out = resolve_repo_path(out_dir) / f"grafo-3d-{data['fold']}.html"
