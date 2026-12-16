@@ -11,6 +11,7 @@
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
 | Alonso | MIAX-076 | `feature/MIAX-076` | 2026-12-11 | en curso |
+| Piettro | MIAX-077 | `feature/MIAX-077` | 2026-12-14 | en curso |
 
 **Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.42` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; MIAX-073 `.40`, MIAX-074 `.41`, MIAX-075 `.42`; este PR será `.43`)
 
@@ -127,6 +128,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-14 · Piettro · MIAX-077
+- **Hecho:** `tigramite==5.2.10.1` y `joblib==1.6.0` fijados en `requirements.txt` (bloque «Descubrimiento causal»), y `tests/unit/test_tigramite_env.py`: la versión instalada coincide con el pin y PCMCI con `ParCorr` corre sobre datos sintéticos de semilla fija (4 variables con `x3` independiente, T=500, `tau_max=2`, forma `(4, 4, 3)` comprobada): el enlace inyectado `x0(t-1) -> x1` sale con p ~4e-32 (cota < 1e-10) y valor ~0,50 (correlación parcial esperada 0,514), el inverso no sale en los retardos 1 y 2 (p = 0,55 y 0,0073; cota > 1e-3) y con ruido blanco el mínimo de p con retardo >= 1 es 0,0054 (cota > 0,001). No se toca `src/` ni `pyproject.toml` (D-08).
+- **Decisión:** `D-??` (sin número, se pone al integrar). Versión `tigramite==5.2.10.1` (la última), comprobada con numpy 2.5.3, pandas 3.0.6 y scipy 1.18.1 fijados: funciona sin avisos; el fixture en frío tarda ~3 s (casi todo es el import de scipy.stats) y en caliente ~0,06 s. `joblib==1.6.0` también directa, porque tigramite lo importa sin declararlo (sin él no se importa `PCMCI`). Sin los demás extras: `ParCorr`, `PCMCI`, `run_pcmciplus`, `plotting` y `lpcmci` solo necesitan joblib; scikit-learn (graphs, models, causal_effects, rpcmci, regressionCI), numba (cmiknn) y dcor (gpdc) no se fijan; si 079 o posteriores necesitan alguno, se fija allí. `six` y `cloudpickle` son transitivas y entran con el congelado completo (MIAX-173).
+- **Ojo:** **Alonso y Raúl, ejecutad `pip install -r requirements.txt`** para tener tigramite y joblib en vuestro entorno. Este ticket no mide el coste de PCMCI (es el 084).
+- **Pendiente:** adaptador del panel (078), PCMCI con `ParCorr` configurable (079), FDR (080).
 
 ### 2026-12-11 · Alonso · MIAX-076
 - **Hecho:** figura de memoria del grafo de lead-lag en `src/miax/viz/lead_lag_graph.py` (`circular_layout`, `leadership_table`, `plot_lead_lag_graph`, `build_lead_lag_graph_report`, `LeadLagGraphPaths`, exportadas desde `miax.viz`) y subcomando `python -m miax.viz lead-lag-graph --test 2025-01-01 [--nodes-table ...]`. Tres paneles: (a) el grafo del fold en círculo (BTC y luego categoría), área = fuerza de salida, flecha de quien adelanta a quien sigue, roja si `corr > 0` y azul si `< 0`, aisladas huecas y top 5 en negrita; (b) la adyacencia con signo en el mismo orden; (c) el puesto por fuerza de salida en los 12 folds de las monedas que alguna vez entran en el top 5. Escribe `reports/figures/lead_lag_graph_{test}_1m.{png,pdf}` y la tabla por moneda del fold en `reports/tables/`. Tests en `tests/unit/test_lead_lag_graph.py`; apartado 6 de `docs/datos/metricas-red.md`. En `test_viz_raw_correlation.py` solo se añade `lead-lag-graph` al registro de subcomandos.

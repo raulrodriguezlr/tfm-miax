@@ -6,7 +6,6 @@
 # Entorno del TFM - Python 3.12 (decision D-06 en docs/project/ESTADO.md).
 # Versiones exactas (==), nunca rangos: tests/unit/test_requirements.py lo comprueba.
 # Solo dependencias directas. El congelado completo con transitivas es MIAX-173.
-# Fuera de aqui por ahora: tigramite (MIAX-077).
 #
 # Instalacion:  pip install -r requirements.txt
 
@@ -56,3 +55,13 @@ torch-geometric-temporal==0.56.2
 # Pines que PyG Temporal necesita para instalarse y que pip check no contradiga
 decorator==4.4.2
 cython==3.3.2
+
+# Descubrimiento causal (MIAX-077)
+# tigramite importa joblib de forma incondicional (pcmci_base.py) pero solo lo declara en
+# sus extras, asi que se fija como directa. ParCorr, PCMCI, run_pcmci, run_pcmciplus,
+# tigramite.plotting y lpcmci solo necesitan joblib (matplotlib y networkx ya estan fijados).
+# Otros modulos piden extras no fijados: scikit-learn (graphs, models, causal_effects, rpcmci,
+# regressionCI), numba (independence_tests.cmiknn) y dcor (independence_tests.gpdc).
+# Si 079+ necesita alguno, se fija en ese ticket.
+tigramite==5.2.10.1
+joblib==1.6.0

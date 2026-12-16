@@ -47,6 +47,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Contrato de la interfaz `B → C` (`FoldGraph` en `miax.graph.contract`): el grafo de cada fold como tres matrices N×N (peso `|corr|`, correlación con signo y retardo, fila = quien adelanta) más cómo y con qué datos se estimó, comprobado por `validate_fold_graph`, que exige que el grafo se estime solo con datos anteriores al test. Se guarda en un `.npz` por fold sin pickle y con escritura atómica (`save_fold_graph`, `load_fold_graph`), y el documento `docs/datos/contrato-b-c.md` dice qué puede dar por hecho el área C (MIAX-074)
 - Tests de recuperación del lead-lag de extremo a extremo: el pipeline real (p-valores, FDR y aristas) recupera retardo y signo exactos de un enlace inyectado y no da aristas con ruido puro (gaussiano, colas pesadas, AR(1) y volatilidad común realista), con propiedades de escala, signo, inversión temporal y datos faltantes, y la limitación del enlace indirecto documentada. Con volatilidad común muy violenta el escalado por volatilidad no basta (límite conocido, marcado `xfail` hasta un ticket propio) (MIAX-075)
 
+### Añadido · Épica 5 (descubrimiento causal)
+- Entorno de descubrimiento causal: `tigramite` 5.2.10.1 (con `joblib`, que necesita y no declara) fijado en `requirements.txt` y comprobado con las versiones de numpy, pandas y scipy del proyecto; un test verifica la versión y que PCMCI con `ParCorr` recupera un enlace inyectado y no encuentra nada en ruido blanco (MIAX-077)
+
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
 
