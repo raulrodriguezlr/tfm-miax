@@ -137,3 +137,5 @@ La escritura es atómica (fichero temporal de nombre único en la misma carpeta 
 - `GRAPH_FORMAT_VERSION = 1` (en `miax.graph.contract`) cambia cuando cambia el formato en disco. Un fichero de otra versión lanza `ValueError`.
 - Los `data/` no se commitean: cada uno genera sus grafos con su caché.
 - Cualquier cambio de este contrato (dirección, retardo, formato, garantías) se avisa **antes** en [ESTADO.md](../project/ESTADO.md) §3 y con una decisión nueva.
+
+**Secuencia por ventana (MIAX-091):** la serie de grafos por ventana deslizante reutiliza este mismo `FoldGraph`, con `test_start == estimation_end == ` fin de la ventana y `estimation_start = fin - window_days`; se guarda en `data/processed/graphs/windows-w<W>-s<S>/` (`load_graph_sequence`) y sus `symbols` cambian entre ventanas.

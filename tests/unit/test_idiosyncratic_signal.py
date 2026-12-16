@@ -570,7 +570,7 @@ def _fake_result() -> SignalResult:
 
 
 def test_registry_has_all_subcommands() -> None:
-    """El registro incluye los cinco subcomandos previos y `prune-study`."""
+    """El registro incluye los subcomandos previos, `prune-study` y `graph-windows`."""
     assert set(cli._COMMANDS) == {
         "beta-study",
         "idio-signal",
@@ -582,6 +582,7 @@ def test_registry_has_all_subcommands() -> None:
         "raw-graph",
         "raw-vs-residual",
         "network-metrics",
+        "graph-windows",
     }
 
 

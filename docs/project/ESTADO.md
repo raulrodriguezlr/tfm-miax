@@ -12,6 +12,7 @@
 |---|---|---|---|---|
 | Alonso | MIAX-076 | `feature/MIAX-076` | 2026-12-11 | en curso |
 | Piettro | MIAX-077 | `feature/MIAX-077` | 2026-12-14 | en curso |
+| Piettro | MIAX-091 | `feature/MIAX-091` | 2026-12-16 | en curso |
 
 **Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.42` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; MIAX-073 `.40`, MIAX-074 `.41`, MIAX-075 `.42`; este PR será `.43`)
 
@@ -128,6 +129,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-16 · Piettro · MIAX-091
+- **Hecho:** `src/miax/eval/graph_windows.py` (`window_ends`, `load_window_returns`, `estimate_window_graph`, `graph_sequence`, `load_graph_sequence`, `WindowSequence`, `windows_dir`) y subcomando `python -m miax.eval graph-windows --start ... --end ... [--window-days 90 --step-days 30 --out ... --rebuild]`; tests en `tests/unit/test_graph_windows.py` (sin red). Un `FoldGraph` por ventana `[fin - 90 d, fin)`, guardado en `data/processed/graphs/windows-w90-s30/fold-<fin>.npz` (carpeta distinta de la de los folds). Humo real con la caché pendiente de Piettro antes del PR.
+- **Decisión:** `D-??` (sin número, se pone al integrar). Ventana de 90 días y paso de 30 (parámetros, entran en `params` y en la carpeta); el factor `mean` se ajusta y proyecta sobre la propia ventana; pipeline del fold sin atajos (BH a 0,05, `max_lag=5`, `n_shifts=199`, escalado por volatilidad D-49, poda D-58: suelo 0,010 y 8 entrantes); `engine="fft"` por defecto (mismo nulo que `direct`); monedas = universo del trimestre que contiene `fin` con >= 50 % de datos válidos en la ventana; el grafo se usa desde `fin` (`test_start == estimation_end == fin`, D-05). Una ventana que falla se salta con aviso y queda en `skipped`, nunca un grafo vacío fingido.
+- **Ojo:** **los `symbols` cambian entre ventanas** (cambia el trimestre del universo y la validez en cada ventana): para comparar dos grafos (092) hay que alinearlos por símbolos antes; esta tarea no lo hace. Con la media de pocas monedas como factor, un lead-lag fuerte contamina los residuos de las demás (en un sintético de 6 monedas salían 11 aristas falsas), por eso los tests usan 20.
+- **Pendiente:** similitud entre grafos consecutivos (092), persistencia de aristas (093), regímenes (094), estrés (096), métrica agregada (097); alinear símbolos entre grafos (092).
 
 ### 2026-12-14 · Piettro · MIAX-077
 - **Hecho:** `tigramite==5.2.10.1` y `joblib==1.6.0` fijados en `requirements.txt` (bloque «Descubrimiento causal»), y `tests/unit/test_tigramite_env.py`: la versión instalada coincide con el pin y PCMCI con `ParCorr` corre sobre datos sintéticos de semilla fija (4 variables con `x3` independiente, T=500, `tau_max=2`, forma `(4, 4, 3)` comprobada): el enlace inyectado `x0(t-1) -> x1` sale con p ~4e-32 (cota < 1e-10) y valor ~0,50 (correlación parcial esperada 0,514), el inverso no sale en los retardos 1 y 2 (p = 0,55 y 0,0073; cota > 1e-3) y con ruido blanco el mínimo de p con retardo >= 1 es 0,0054 (cota > 0,001). No se toca `src/` ni `pyproject.toml` (D-08).

@@ -1,7 +1,8 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual` y `network-metrics`.
+`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics` y
+`graph-windows`.
 """
 
 from __future__ import annotations
@@ -24,6 +25,13 @@ from miax.eval.factor_sensitivity import (
     SENSITIVITY_MAKERS,
     study_factor_sensitivity,
     write_factor_sensitivity_tables,
+)
+from miax.eval.graph_windows import (
+    DEFAULT_STEP_DAYS,
+    DEFAULT_WINDOW_DAYS,
+    graph_sequence,
+    window_ends,
+    windows_dir,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
@@ -250,6 +258,32 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     net.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    gw = subparsers.add_parser(
+        "graph-windows",
+        description="Secuencia de grafos de lead-lag por ventana deslizante, uno por ventana.",
+    )
+    gw.add_argument("--start", required=True, help="Inicio de la primera ventana, YYYY-MM-DD UTC.")
+    gw.add_argument(
+        "--end", required=True, help="Limite del ultimo fin de ventana, YYYY-MM-DD UTC."
+    )
+    gw.add_argument(
+        "--window-days",
+        type=int,
+        default=DEFAULT_WINDOW_DAYS,
+        help=f"Largo de la ventana en dias (por defecto {DEFAULT_WINDOW_DAYS}).",
+    )
+    gw.add_argument(
+        "--step-days",
+        type=int,
+        default=DEFAULT_STEP_DAYS,
+        help=f"Paso entre ventanas en dias (por defecto {DEFAULT_STEP_DAYS}).",
+    )
+    gw.add_argument(
+        "--out",
+        default=None,
+        help="Carpeta de los grafos (por defecto data/processed/graphs/windows-w<W>-s<S>).",
+    )
+    gw.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
     return parser
 
 
@@ -558,6 +592,43 @@ def _run_market_lag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_graph_windows(args: argparse.Namespace) -> int:
+    """Subcomando `graph-windows`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        start = pd.Timestamp(args.start, tz="UTC")
+        end = pd.Timestamp(args.end, tz="UTC")
+        ends = window_ends(start, end, window_days=args.window_days, step_days=args.step_days)
+    except ValueError as exc:
+        logger.error("Argumentos no validos: %s", exc)
+        return 2
+    if not ends:
+        logger.error("Ninguna ventana de %d dias cabe entre --start y --end", args.window_days)
+        return 2
+    out = args.out or windows_dir(args.window_days, args.step_days)
+    try:
+        result = graph_sequence(
+            start,
+            end,
+            window_days=args.window_days,
+            step_days=args.step_days,
+            save_dir=out,
+            rebuild=args.rebuild,
+        )
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la secuencia de grafos por ventana: %s", exc)
+        return 1
+    logger.info(
+        "Secuencia en %s: %d grafos, %d ventanas saltadas",
+        out,
+        len(result.graphs),
+        len(result.skipped),
+    )
+    if not result.graphs:
+        logger.error("Ninguna ventana produjo un grafo")
+        return 1
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -570,6 +641,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-graph": _run_raw_graph,
     "raw-vs-residual": _run_raw_vs_residual,
     "network-metrics": _run_network_metrics,
+    "graph-windows": _run_graph_windows,
 }
 
 
