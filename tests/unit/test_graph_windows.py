@@ -587,3 +587,59 @@ def test_cli_without_out_uses_windows_dir(monkeypatch: pytest.MonkeyPatch) -> No
     assert seen["save_dir"] == windows_dir(4, 3) != GRAPH_DIR
     assert eval_cli.main([*base, "--window-days", "4", "--out", "x/y"]) == 0
     assert seen["save_dir"] == "x/y"
+
+
+# Cotas de los tests de NaN (D-02: NaN nunca 0), razonadas antes de ver resultados:
+# - Con NaN en A y B al 30 % independientes, el par (A(t-2), B(t)) completo conserva ~49 % de las
+#   ~5.700 filas (~2.800 pares): error tipico de corr ~0,019 alrededor de ~0,29.
+# - Si los NaN se rellenaran con 0, cov se multiplica por ~0,7^2 y las desviaciones por ~0,7 cada
+#   una: corr ~0,29 * 0,7 ~ 0,20. Con tolerancia 0,05 (~2,6 errores tipicos) el grafo correcto
+#   pasa y el rellenado queda a ~0,09 de distancia, fuera de la cota.
+NAN_SHARE = 0.3
+CORR_TOL = 0.05
+
+
+def test_nan_gaps_are_not_filled_with_zero_in_estimate() -> None:
+    """Con huecos NaN en A y B la correlacion de A -> B sigue siendo la de los pares completos."""
+    data = _returns()
+    rng = np.random.default_rng(11)
+    for col in ("A", "B"):
+        data.loc[rng.random(len(data)) < NAN_SHARE, col] = np.nan
+    fin = START + pd.Timedelta(days=WINDOW_DAYS)
+    graph = estimate_window_graph(data, fin, window_days=WINDOW_DAYS, **KW)
+    edges = graph.to_edges()
+    link = edges[(edges["source"] == "A") & (edges["target"] == "B")]
+    assert len(link) == 1 and int(link["lag"].iloc[0]) == LAG
+    i, j = graph.symbols.index("A"), graph.symbols.index("B")
+    assert abs(abs(graph.corr[i, j]) - COEF / np.sqrt(1 + COEF**2)) < CORR_TOL
+    assert abs(graph.corr[i, j]) > 0.29 - CORR_TOL  # con ceros bajaria a ~0,20
+
+
+def test_minutes_with_nan_do_not_count_for_min_obs() -> None:
+    """Una moneda con menos de `min_obs` minutos validos deja la ventana en skipped (no en 0)."""
+    data = _returns()[["A", "B", "C"]].copy()
+    data.loc[data.index[700:], "B"] = np.nan  # B solo tiene 700 minutos < min_obs = 1000
+    data["C"] = np.nan  # C sin datos: el conteo de minutos con >= 2 monedas es el de A y B
+    fin = START + pd.Timedelta(days=WINDOW_DAYS)
+    with pytest.raises(WindowSkipped):
+        estimate_window_graph(data, fin, window_days=WINDOW_DAYS, **KW)
+
+
+def test_load_window_returns_keeps_nan_as_nan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los NaN de `return` del panel salen como NaN, no como 0."""
+    base = _fake_cached_panel([])
+
+    def fake(symbols, interval, start_ms, end_ms, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        panel = base(symbols, interval, start_ms, end_ms, **kwargs)
+        returns = panel.features["return"].copy()
+        returns.iloc[::10, 0] = np.nan  # 10 % de huecos: la moneda sigue pasando el filtro del 50 %
+        return Panel(
+            features={"return": returns}, valid=panel.valid, interval="1m", symbols=symbols
+        )
+
+    monkeypatch.setattr(graph_windows, "cached_panel", fake)
+    out = load_window_returns(
+        pd.Timestamp("2025-03-31", tz="UTC"), universe=_universe(), window_days=1
+    )
+    assert out.iloc[:, 0].isna().sum() > 0
+    assert not out.iloc[:, 1:].isna().any().any()
