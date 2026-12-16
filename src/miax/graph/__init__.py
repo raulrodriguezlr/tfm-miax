@@ -32,16 +32,19 @@ from miax.graph.significance import (
     lead_lag_pvalues,
     placebo_calibration,
 )
+from miax.graph.tigramite_input import MISSING_FLAG, TigramiteInput, to_tigramite
 
 __all__ = [
     "DEFAULT_MAX_IN_DEGREE",
     "DEFAULT_MIN_ABS_CORR",
     "GRAPH_DIR",
     "GRAPH_FORMAT_VERSION",
+    "MISSING_FLAG",
     "FoldGraph",
     "LagSweep",
     "MethodComparison",
     "PlaceboResult",
+    "TigramiteInput",
     "benjamini_hochberg",
     "build_adjacency",
     "build_edges",
@@ -64,5 +67,6 @@ __all__ = [
     "save_fold_graph",
     "scale_by_past_volatility",
     "select_peak_lags",
+    "to_tigramite",
     "validate_fold_graph",
 ]
