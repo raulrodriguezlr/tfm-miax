@@ -52,6 +52,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ### Añadido · Épica 5 (descubrimiento causal)
 - Entorno de descubrimiento causal: `tigramite` 5.2.10.1 (con `joblib`, que necesita y no declara) fijado en `requirements.txt` y comprobado con las versiones de numpy, pandas y scipy del proyecto; un test verifica la versión y que PCMCI con `ParCorr` recupera un enlace inyectado y no encuentra nada en ruido blanco (MIAX-077)
+- Adaptador de los residuos de un fold al formato de `tigramite` (`to_tigramite`): conserva los huecos como `NaN` en vez de rellenarlos con 0, valida el índice temporal y rechaza o descarta las columnas sin datos suficientes o constantes (MIAX-078)
 
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
