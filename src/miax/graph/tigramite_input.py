@@ -95,7 +95,7 @@ def to_tigramite(
             raise ValueError("tras descartar columnas inutilizables quedan menos de 2 simbolos")
 
     # remove_missing_upto_maxlag=True falla en tigramite 5.2.10.1 con IndexError si hay NaN en las
-    # ultimas 2*tau_max+1 filas (ver D-?? de MIAX-078 en ESTADO); por eso el defecto es False.
+    # ultimas 2*tau_max+1 filas (ver D-68, MIAX-078, en ESTADO); por eso el defecto es False.
     # El centinela sustituye a los NaN en la copia; tigramite lo convierte otra vez en NaN.
     shown = np.ascontiguousarray(np.where(np.isnan(values), MISSING_FLAG, values))
     frame = DataFrame(

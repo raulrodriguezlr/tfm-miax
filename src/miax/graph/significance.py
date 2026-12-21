@@ -37,6 +37,19 @@ DEFAULT_VOL_MIN_PERIODS = 30  # minimo de minutos para escalar (se recorta a la 
 _FFT_TERMS = ((0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 1))
 
 
+def scale_residuals(
+    residuals: pd.DataFrame, vol_window: int | None, vol_min_periods: int | None = None
+) -> pd.DataFrame:
+    """Escala por la volatilidad pasada (min. `min(30, vol_window)`); `None` no toca nada."""
+    if vol_window is None:
+        return residuals
+    min_periods = (
+        min(DEFAULT_VOL_MIN_PERIODS, vol_window) if vol_min_periods is None else vol_min_periods
+    )
+    # Sin fuga: `scale_by_past_volatility` usa en t solo minutos anteriores a t.
+    return scale_by_past_volatility(residuals, vol_window, min_periods=min_periods)
+
+
 def null_shifts(
     n_rows: int, max_lag: int, n_shifts: int, *, min_shift_rows: int, seed: int
 ) -> np.ndarray:
@@ -164,12 +177,8 @@ def lead_lag_pvalues(
     if n_shifts < 1:
         raise ValueError(f"n_shifts debe ser >= 1: {n_shifts}")
     start = time.perf_counter()
-    if vol_window is not None:
-        # Escalado causal (solo minutos anteriores); observado y nulo parten de la misma serie.
-        min_periods = (
-            min(DEFAULT_VOL_MIN_PERIODS, vol_window) if vol_min_periods is None else vol_min_periods
-        )
-        residuals = scale_by_past_volatility(residuals, vol_window, min_periods=min_periods)
+    # Escalado causal (solo minutos anteriores); observado y nulo parten de la misma serie.
+    residuals = scale_residuals(residuals, vol_window, vol_min_periods)
     # Validaciones de entrada y observado: las mismas que `lag_sweep` + `select_peak_lags`.
     sweep = lag_sweep(residuals, max_lag, min_obs=min_obs, lags=lags)
     table = select_peak_lags(sweep)
