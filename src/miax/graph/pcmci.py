@@ -9,6 +9,7 @@ from numbers import Integral, Real
 import numpy as np
 import pandas as pd
 
+from miax.graph.fdr import FdrMethod, benjamini_hochberg
 from miax.graph.significance import DEFAULT_VOL_WINDOW, scale_residuals
 from miax.graph.tigramite_input import to_tigramite
 from miax.utils.logging import get_logger
@@ -179,3 +180,23 @@ def run_pcmci(
         vol_window=vol_window,
         dropped=data.dropped,
     )
+
+
+def pcmci_qvalues(result: PcmciResult, *, method: FdrMethod = "bh") -> np.ndarray:
+    """Q-valores FDR `[i, j, lag]` de una ejecucion de PCMCI (MIAX-080).
+
+    La diagonal, el retardo 0 y los contrastes sin hacer quedan `NaN`.
+    """
+    n = len(result.symbols)
+    expected = (n, n, result.tau_max + 1)
+    # Copia: las mascaras de abajo no pueden tocar result.p_value.
+    p_value = np.array(result.p_value, dtype="float64")
+    if p_value.shape != expected:
+        raise ValueError(f"p_value tiene forma {p_value.shape} y se esperaba {expected}")
+    # Familia: pares i != j y todos los retardos juntos, porque cada retardo es un contraste propio.
+    p_value[:, :, 0] = np.nan
+    # Los autorretardos no son aristas entre monedas y sus p pequenos aflojarian el corte.
+    p_value[np.arange(n), np.arange(n), :] = np.nan
+    q_value = benjamini_hochberg(p_value, method=method)
+    log.info("FDR %s de PCMCI: m=%d", method, int(np.count_nonzero(~np.isnan(p_value))))
+    return q_value
