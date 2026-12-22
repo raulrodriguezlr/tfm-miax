@@ -9,12 +9,16 @@ from numbers import Integral, Real
 import numpy as np
 import pandas as pd
 
+from miax.graph.edges import EDGE_COLUMNS
 from miax.graph.fdr import FdrMethod, benjamini_hochberg
 from miax.graph.significance import DEFAULT_VOL_WINDOW, scale_residuals
 from miax.graph.tigramite_input import to_tigramite
 from miax.utils.logging import get_logger
 
 log = get_logger(__name__)
+
+# Las de `build_edges` sin `n_obs`: PCMCI no la da por contraste.
+PCMCI_EDGE_COLUMNS = [c for c in EDGE_COLUMNS if c != "n_obs"]
 
 
 @dataclass(frozen=True)
@@ -200,3 +204,54 @@ def pcmci_qvalues(result: PcmciResult, *, method: FdrMethod = "bh") -> np.ndarra
     q_value = benjamini_hochberg(p_value, method=method)
     log.info("FDR %s de PCMCI: m=%d", method, int(np.count_nonzero(~np.isnan(p_value))))
     return q_value
+
+
+def pcmci_edges(
+    result: PcmciResult,
+    *,
+    alpha: float = 0.05,
+    method: FdrMethod = "bh",
+    one_per_pair: bool = False,
+) -> pd.DataFrame:
+    """Aristas `source -> target` con `q <= alpha`, una por retardo (MIAX-081).
+
+    Con `one_per_pair` (necesario para podar o montar el grafo) queda por par el retardo de mayor
+    `|val|` (empate: el mas corto).
+    """
+    if not isinstance(alpha, Real) or not 0 < alpha < 1:
+        raise ValueError(f"alpha debe ser un numero en (0, 1): {alpha!r}")
+    q_value = pcmci_qvalues(result, method=method)
+    val = np.asarray(result.val, dtype="float64")
+    if val.shape != q_value.shape:
+        raise ValueError(f"val tiene forma {val.shape} y p_value {q_value.shape}")
+
+    # Sin fuga: funcion pura sobre un resultado ya calculado dentro del fold.
+    # NaN <= alpha es False: un contraste sin hacer nunca es arista.
+    source, target, lag = np.nonzero(q_value <= alpha)
+    corr = val[source, target, lag]
+    if not np.isfinite(corr).all():
+        raise ValueError("hay contrastes significativos con val no finito")
+
+    symbols = np.array(result.symbols, dtype=object)
+    out = pd.DataFrame(
+        {
+            "source": pd.Series(symbols[source], dtype=str),
+            "target": pd.Series(symbols[target], dtype=str),
+            "lag": pd.array(lag, dtype="Int64"),
+            "weight": np.abs(corr),
+            "corr": corr,
+            "sign": np.sign(corr).astype("int64"),
+            "q_value": q_value[source, target, lag],
+        },
+        columns=PCMCI_EDGE_COLUMNS,
+    )
+    out = out.sort_values(
+        ["weight", "source", "target", "lag"], ascending=[False, True, True, True], kind="stable"
+    )
+    if one_per_pair:
+        # Con ese orden, la primera fila de cada par es la de mayor |val| y retardo mas corto.
+        out = out.drop_duplicates(["source", "target"])
+    out = out.reset_index(drop=True)
+    m = int(np.count_nonzero(~np.isnan(q_value)))
+    log.info("aristas PCMCI: %d de %d contrastes, alpha=%g, %s", len(out), m, alpha, method)
+    return out
