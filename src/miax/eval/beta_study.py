@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -75,6 +75,10 @@ DECISION_COLUMNS = [
     "passes",
     "n_ratio_grows",
 ]
+
+
+class FactorFitError(ValueError):
+    """El factor no se pudo ajustar en el train de un fold."""
 
 
 class ResidualFit(NamedTuple):
@@ -162,6 +166,47 @@ def project_fixed(
     if betas is not None and symbol is not None:
         betas = betas.drop(index=symbol, errors="ignore")
     return ResidualFit(residuals, factor, 1, 0, betas)
+
+
+def horizon_residuals(
+    fold: FoldData,
+    make_model: Callable[[], FactorModel],
+    horizon: str = "5m",
+    *,
+    part: Literal["train", "test"] = "train",
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+) -> pd.DataFrame:
+    """Residuos del train o del test de un fold a `horizon`, con el factor ajustado solo en train.
+
+    `FactorFitError` si el ajuste falla o no queda ningun residuo.
+    """
+    if part not in ("train", "test"):
+        raise ValueError(f"part debe ser 'train' o 'test': {part!r}")
+
+    def returns_between(start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        return horizon_returns_from_cache(
+            fold.kept, horizon, to_ms(start), to_ms(end), base_dir=base_dir
+        )
+
+    # Sin fuga: se ajusta solo con [train_start, test_start), el test se proyecta sin reajustar
+    # (D-03) y con part="train" ni siquiera se lee; cada retorno usa solo barras anteriores.
+    if horizon == BASE_HORIZON:
+        train = fold.returns_train
+    else:
+        train = returns_between(fold.train_start, fold.test_start)
+    if part == "train":
+        target = train
+    elif horizon == BASE_HORIZON:
+        target = fold.returns_test
+    else:
+        target = returns_between(fold.test_start, fold.test_end)
+    fit = project_fixed(make_model, train, target)
+    if fit.n_failed:
+        raise FactorFitError(f"ajuste del factor a {horizon} fallido")
+    # Un train con menos filas que el minimo del modelo deja betas NaN sin marcar el fallo.
+    if fit.residuals.isna().all(axis=None):
+        raise FactorFitError(f"residuos a {horizon} sin ningun dato: train demasiado corto o vacio")
+    return fit.residuals
 
 
 def rolling_residuals(
