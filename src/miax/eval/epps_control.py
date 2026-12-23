@@ -13,12 +13,17 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import TABLES_DIR, FoldData, load_fold, project_fixed
-from miax.eval.factor_sensitivity import FactorFitError, fold_edges
+from miax.eval.beta_study import (
+    TABLES_DIR,
+    FoldData,
+    horizon_residuals,
+    load_fold,
+    project_fixed,
+)
+from miax.eval.factor_sensitivity import fold_edges
 from miax.eval.loo_factor import DEFAULT_TESTS
 from miax.features.factor_mean import MeanFactor
 from miax.features.panel_store import PANEL_DIR
-from miax.features.resample import horizon_returns_from_cache
 from miax.graph import build_edges, fdr_table, lead_lag_pvalues, scale_by_past_volatility
 from miax.graph.significance import DEFAULT_VOL_MIN_PERIODS, DEFAULT_VOL_WINDOW
 from miax.ingest.store import DEFAULT_BASE_DIR, load_klines
@@ -273,19 +278,9 @@ def _edges_5m(
     base_dir: str | Path,
 ) -> pd.DataFrame:
     """Aristas de lag 1 (5 min) con el factor media ajustado en train a 5 min, BH y poda 0."""
-    # Train a 5 min = [train_start, test_start) y test = [test_start, test_end): el ajuste acaba
-    # antes del test y cada retorno de 5 min solo usa barras anteriores a su fila.
-    train = horizon_returns_from_cache(
-        fold.kept, "5m", to_ms(fold.train_start), to_ms(fold.test_start), base_dir=base_dir
-    )
-    test = horizon_returns_from_cache(
-        fold.kept, "5m", to_ms(fold.test_start), to_ms(fold.test_end), base_dir=base_dir
-    )
-    fit = project_fixed(MeanFactor, train, test)
-    if fit.n_failed:
-        raise FactorFitError("ajuste del factor a 5 min fallido")
+    residuals = horizon_residuals(fold, MeanFactor, "5m", part="test", base_dir=base_dir)
     table = lead_lag_pvalues(
-        fit.residuals,
+        residuals,
         max_lag=1,
         lags=[1],
         n_shifts=n_shifts,
