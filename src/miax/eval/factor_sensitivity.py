@@ -13,7 +13,13 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import TABLES_DIR, FoldData, load_fold, project_fixed
+from miax.eval.beta_study import (
+    TABLES_DIR,
+    FactorFitError,
+    FoldData,
+    load_fold,
+    project_fixed,
+)
 from miax.eval.loo_factor import DEFAULT_TESTS
 from miax.features.factor import FactorModel
 from miax.features.factor_btc import BtcFactor
@@ -161,10 +167,6 @@ def _summarize(
         )
         rows.append(row)
     return pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
-
-
-class FactorFitError(ValueError):
-    """El factor no se pudo ajustar en el train de un fold."""
 
 
 def returns_edges(
