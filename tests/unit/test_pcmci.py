@@ -11,7 +11,14 @@ from tigramite.data_processing import DataFrame
 from tigramite.independence_tests.parcorr import ParCorr
 from tigramite.pcmci import PCMCI
 
-from miax.graph import PcmciResult, run_pcmci, scale_by_past_volatility
+from miax.graph import (
+    PcmciResult,
+    candidate_links,
+    pcmci_edges,
+    pcmci_qvalues,
+    run_pcmci,
+    scale_by_past_volatility,
+)
 from miax.graph import pcmci as pcmci_module
 from miax.graph.significance import scale_residuals
 from tests.unit.leakage import assert_no_lookahead, perturb_after
@@ -431,3 +438,224 @@ def test_min_valid_share_reaches_the_adapter() -> None:
     assert kept.dropped == ()
     assert strict.dropped == ("SOLUSDT",)
     assert strict.val.shape == (3, 3, 2)
+
+
+# --- Restriccion a candidatos (MIAX-083) ---
+
+
+def cand(*pairs: tuple[str, str]) -> pd.DataFrame:
+    """Lista de candidatos `source`, `target`."""
+    return pd.DataFrame(list(pairs), columns=["source", "target"])
+
+
+def make_chain(n_obs: int = N_OBS) -> pd.DataFrame:
+    """ETH(t-1) -> BTC(t) con signo + y BTC(t-2) -> ADA(t) con signo -."""
+    data = make_panel(n_obs).to_numpy(copy=True)
+    # Causas estrictamente anteriores al efecto.
+    data[1:, 1] += 0.5 * data[:-1, 0]
+    data[2:, 2] -= 0.5 * data[:-2, 1]
+    return pd.DataFrame(data, index=make_panel(n_obs).index, columns=SYMBOLS)
+
+
+def test_candidate_links_structure() -> None:
+    """Todas las monedas son clave, con autorretardos y todos los retardos por candidato."""
+    links = candidate_links(cand(("ETHUSDT", "BTCUSDT")), SYMBOLS, 3)
+
+    assert set(links) == {0, 1, 2}
+    for j in (0, 1, 2):
+        for lag in (1, 2, 3):
+            assert links[j][(j, -lag)] == "-?>"
+    assert {k for k in links[1] if k[0] == 0} == {(0, -1), (0, -2), (0, -3)}
+    assert {k for k in links[0] if k[0] != 0} == set()
+    assert {v for parents in links.values() for v in parents.values()} == {"-?>"}
+
+
+def test_candidate_links_ignores_diagonal_duplicates_and_dropped(
+    warnings_log: pytest.LogCaptureFixture,
+) -> None:
+    """Diagonal y duplicados no suman; una moneda descartada se ignora con aviso."""
+    candidates = cand(
+        ("ETHUSDT", "ETHUSDT"),
+        ("ETHUSDT", "BTCUSDT"),
+        ("ETHUSDT", "BTCUSDT"),
+        ("SOLUSDT", "BTCUSDT"),
+    )
+    links = candidate_links(candidates, SYMBOLS, 2, known=[*SYMBOLS, "SOLUSDT"])
+
+    assert links[1] == {(1, -1): "-?>", (1, -2): "-?>", (0, -1): "-?>", (0, -2): "-?>"}
+    assert links[0] == {(0, -1): "-?>", (0, -2): "-?>"}
+    assert "SOLUSDT" in warnings_log.text
+
+
+@pytest.mark.parametrize(
+    "candidates",
+    [
+        cand(),
+        cand(("ETHUSDT", "NOPEUSDT")),
+        cand(("ETHUSDT", "ETHUSDT")),
+        pd.DataFrame({"source": ["ETHUSDT"]}),
+    ],
+)
+def test_candidate_links_invalid_candidates_raise(candidates: pd.DataFrame) -> None:
+    """Vacios, simbolos desconocidos, solo diagonal o sin columnas dan ValueError."""
+    with pytest.raises(ValueError):
+        candidate_links(candidates, SYMBOLS, 2)
+
+
+def test_candidate_links_empty_candidates_has_specific_message() -> None:
+    """Candidatos vacios fallan por vacios, no por quedarse sin candidatos utiles."""
+    empty = pd.DataFrame({"source": [], "target": []})
+
+    with pytest.raises(ValueError, match="vacio"):
+        candidate_links(empty, SYMBOLS, 2)
+
+
+@pytest.mark.parametrize("tau_max", [0, -1, 1.5, True])
+def test_candidate_links_invalid_tau_max_raises(tau_max: object) -> None:
+    """tau_max debe ser un entero >= 1."""
+    with pytest.raises(ValueError):
+        candidate_links(cand(("ETHUSDT", "BTCUSDT")), SYMBOLS, tau_max)  # type: ignore[arg-type]
+
+
+@pytest.fixture(scope="module")
+def chain_restricted() -> PcmciResult:
+    """Cadena con los dos candidatos verdaderos."""
+    return run_pcmci(
+        make_chain(), tau_max=3, candidates=cand(("ETHUSDT", "BTCUSDT"), ("BTCUSDT", "ADAUSDT"))
+    )
+
+
+def test_restricted_recovers_injected_links_and_nothing_else(
+    chain_restricted: PcmciResult,
+) -> None:
+    """Se recuperan A->B (lag 1, +) y B->C (lag 2, -); los no candidatos quedan con p=1."""
+    result = chain_restricted
+
+    assert result.n_candidates == 2
+    assert result.val[0, 1, 1] > 0.3 and result.p_value[0, 1, 1] < LINK_P_MAX
+    assert result.val[1, 2, 2] < -0.3 and result.p_value[1, 2, 2] < LINK_P_MAX
+    edges = pcmci_edges(result)
+    assert {(r.source, r.target, r.lag) for r in edges.itertuples()} == {
+        ("ETHUSDT", "BTCUSDT", 1),
+        ("BTCUSDT", "ADAUSDT", 2),
+    }
+    for i, j in [(1, 0), (0, 2), (2, 0), (2, 1)]:
+        assert (result.p_value[i, j, 1:] == 1).all()
+        assert (result.val[i, j, 1:] == 0).all()
+
+
+def test_candidate_link_type_never_asserts_the_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con '-->' tigramite daria p=0 sin contrastar: aqui los retardos sin efecto no son 0."""
+    seen: dict[int, dict[tuple[int, int], str]] = {}
+    original = PCMCI.run_pcmci
+
+    def spy(self: PCMCI, *args: object, **kwargs: object) -> object:
+        seen.update(kwargs["link_assumptions"])  # type: ignore[arg-type]
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(PCMCI, "run_pcmci", spy)
+    result = run_pcmci(make_chain(), tau_max=3, candidates=cand(("ETHUSDT", "BTCUSDT")))
+
+    assert "-->" not in {t for parents in seen.values() for t in parents.values()}
+    # ETH -> BTC solo existe en el retardo 1: en 2 y 3 hay que contrastar y no salir significativo.
+    assert result.p_value[0, 1, 2] > NULL_P_MIN
+    assert result.p_value[0, 1, 3] > NULL_P_MIN
+
+
+def test_false_candidate_is_not_significant_after_fdr() -> None:
+    """Un candidato ruido -> ruido no sale como arista."""
+    result = run_pcmci(make_chain(), tau_max=3, candidates=cand(("ADAUSDT", "ETHUSDT")))
+
+    assert pcmci_edges(result).empty
+
+
+def test_restricted_keeps_the_full_bh_family(chain_restricted: PcmciResult) -> None:
+    """Los no candidatos son p=1 (no NaN): `m` de BH es la del PCMCI completo."""
+    full = run_pcmci(make_chain(), tau_max=3)
+
+    m_full = np.count_nonzero(~np.isnan(pcmci_qvalues(full)))
+    m_restricted = np.count_nonzero(~np.isnan(pcmci_qvalues(chain_restricted)))
+    assert m_restricted == m_full == 3 * 2 * 3
+    np.testing.assert_allclose(chain_restricted.p_value[0, 1, 1], full.p_value[0, 1, 1], atol=1e-6)
+    np.testing.assert_allclose(chain_restricted.val[0, 1, 1], full.val[0, 1, 1], atol=0.05)
+
+
+def test_candidates_none_is_identical_to_default(linked_result: PcmciResult) -> None:
+    """`candidates=None` da exactamente el resultado de siempre."""
+    result = run_pcmci(make_linked(), candidates=None)
+
+    assert_same_result(result, linked_result)
+    assert result.n_candidates is None
+
+
+def test_restricted_does_not_zero_fill_gaps_nor_flood_warnings(
+    warnings_log: pytest.LogCaptureFixture,
+) -> None:
+    """Con huecos, el restringido es finito y los no candidatos no generan avisos."""
+    result = run_pcmci(make_holed(), candidates=cand(("ETHUSDT", "BTCUSDT")))
+
+    assert np.isfinite(result.p_value[:, :, 1:]).all()
+    assert "sin hacer" not in warnings_log.text
+    assert result.p_value[0, 1, 1] < LINK_P_MAX
+
+
+def test_restricted_with_dropped_coin_maps_indices_to_kept_symbols() -> None:
+    """Una moneda descartada en medio no desplaza los indices del candidato valido."""
+    frame = make_chain()
+    frame.insert(1, "DEADUSDT", np.nan)  # en medio: ETH, DEAD, BTC, ADA
+
+    result = run_pcmci(
+        frame,
+        tau_max=3,
+        drop_unusable=True,
+        candidates=cand(("DEADUSDT", "BTCUSDT"), ("ETHUSDT", "BTCUSDT")),
+    )
+
+    assert result.symbols == tuple(SYMBOLS)
+    assert result.dropped == ("DEADUSDT",)
+    assert result.n_candidates == 1
+    assert result.val[0, 1, 1] > 0.3 and result.p_value[0, 1, 1] < LINK_P_MAX
+    assert {(r.source, r.target, r.lag) for r in pcmci_edges(result).itertuples()} == {
+        ("ETHUSDT", "BTCUSDT", 1)
+    }
+
+
+@pytest.mark.parametrize(
+    "candidates",
+    [
+        cand(),
+        cand(("ETHUSDT", "ETHUSDT")),
+        cand(("DEADUSDT", "BTCUSDT")),
+        cand(("ETHUSDT", "NOPEUSDT")),
+        pd.DataFrame({"source": ["ETHUSDT"]}),
+    ],
+)
+def test_run_pcmci_invalid_candidates_raise(candidates: pd.DataFrame) -> None:
+    """Vacios, solo diagonal/descartadas, desconocidos o sin columnas dan ValueError."""
+    frame = make_chain()
+    frame.insert(1, "DEADUSDT", np.nan)
+
+    with pytest.raises(ValueError):
+        run_pcmci(frame, tau_max=2, drop_unusable=True, candidates=candidates)
+
+
+def test_invalid_candidates_fail_before_adapting_data() -> None:
+    """La validacion de candidatos ocurre antes que la de los datos (aqui, una moneda vacia)."""
+    frame = make_chain()
+    frame.insert(1, "DEADUSDT", np.nan)
+
+    with pytest.raises(ValueError, match="no estan en los residuos"):
+        run_pcmci(frame, tau_max=2, candidates=cand(("ETHUSDT", "NOPEUSDT")))
+
+
+@pytest.mark.parametrize("cut_at", [300, 1000])
+def test_restricted_has_no_lookahead(cut_at: int) -> None:
+    """Perturbar las filas >= corte no cambia el PCMCI restringido de lo anterior al corte."""
+    frame = make_chain()
+    cut = frame.index[cut_at]
+    candidates = cand(("ETHUSDT", "BTCUSDT"))
+    perturbed = perturb_after(frame, cut)
+
+    before = run_pcmci(frame[frame.index < cut], tau_max=3, candidates=candidates)
+    after = run_pcmci(perturbed[perturbed.index < cut], tau_max=3, candidates=candidates)
+    assert_same_result(before, after)
