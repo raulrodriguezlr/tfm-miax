@@ -2,7 +2,7 @@
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
-`pcmci-vs-corr` y `liquidity-control`.
+`pcmci-vs-corr`, `liquidity-control` y `coin-influence`.
 """
 
 from __future__ import annotations
@@ -19,6 +19,12 @@ from miax.eval.beta_study import (
     compare_schemes,
     fold_windows,
     write_tables,
+)
+from miax.eval.coin_influence import (
+    study_coin_influence,
+    study_monthly_influence,
+    write_coin_influence_tables,
+    write_monthly_influence_table,
 )
 from miax.eval.epps_control import study_epps, write_epps_tables
 from miax.eval.factor_sensitivity import (
@@ -304,6 +310,45 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     liquid.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    influence = subparsers.add_parser(
+        "coin-influence",
+        description="Cuantas aristas entre las demas monedas caen al quitar cada una (MIAX-237).",
+    )
+    influence.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    influence.add_argument(
+        "--symbols",
+        nargs="+",
+        default=None,
+        help="Monedas a quitar una a una (por defecto, todas las de cada fold).",
+    )
+    influence.add_argument(
+        "--by-month",
+        action="store_true",
+        help="Un grafo por mes del test; exige un solo --tests y --symbols.",
+    )
+    influence.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor (por defecto 199).",
+    )
+    influence.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Grafos en paralelo, un proceso por grafo (por defecto 1).",
+    )
+    influence.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    influence.add_argument(
         "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
     )
     return parser
@@ -629,6 +674,39 @@ def _run_liquidity_control(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_coin_influence(args: argparse.Namespace) -> int:
+    """Subcomando `coin-influence`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta trimestres, --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.by_month and (len(args.tests) != 1 or not args.symbols):
+        logger.error("--by-month exige un solo trimestre en --tests y --symbols")
+        return 2
+    options = {"jobs": args.jobs, "n_shifts": args.n_shifts, "rebuild": args.rebuild}
+    try:
+        if args.by_month:
+            months = study_monthly_influence(args.tests[0], args.symbols, **options)
+            write_monthly_influence_table(months, out_dir=args.out_dir)
+            logger.info("Influencia por mes:\n%s", months.to_string(index=False))
+            return 0
+        result = study_coin_influence(args.tests, symbols=args.symbols, **options)
+        write_coin_influence_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de influencia por moneda: %s", exc)
+        return 1
+    logger.info("Influencia por fold:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -678,6 +756,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "network-metrics": _run_network_metrics,
     "pcmci-vs-corr": _run_pcmci_vs_corr,
     "liquidity-control": _run_liquidity_control,
+    "coin-influence": _run_coin_influence,
 }
 
 

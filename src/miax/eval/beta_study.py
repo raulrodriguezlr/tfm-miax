@@ -6,7 +6,7 @@ Es descriptivo: no cambia ningun modelo de factor ni el pipeline. Todas las metr
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -395,6 +395,17 @@ class FoldData(NamedTuple):
     train_start: pd.Timestamp
     test_start: pd.Timestamp
     test_end: pd.Timestamp
+
+
+def drop_symbols(fold: FoldData, symbols: Iterable[str]) -> FoldData:
+    """El fold sin esas monedas en `kept` ni en los retornos; las que no esten se ignoran."""
+    removed = set(symbols)
+    kept = [s for s in fold.kept if s not in removed]
+    return fold._replace(
+        kept=kept,
+        returns_train=fold.returns_train[kept],
+        returns_test=fold.returns_test[kept],
+    )
 
 
 def _warn_missing_history(

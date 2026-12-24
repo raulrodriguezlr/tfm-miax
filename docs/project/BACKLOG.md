@@ -20,7 +20,7 @@ Proceso en [WORKFLOW.md](WORKFLOW.md) · Reglas en [CLAUDE.md](../../CLAUDE.md) 
 | [1. Ingesta](#épica-1--ingesta-de-datos) | 016–032, 197, 198, 211 (+209 exploratorio) | A | Histórico de Binance en local |
 | [2. Panel y preprocesado](#épica-2--panel-y-preprocesado) | 033–046 (+210 exploratorio) | A | Panel limpio de retornos |
 | [3. Residualización](#épica-3--residualización-del-factor-común) | 047–060 | B | Retornos idiosincráticos |
-| [4. Lead-lag](#épica-4--lead-lag-línea-base) | 061–076, 217, 228, 229, 234, 236, 237 (+199 exploratorio) | B | Grafo dirigido con FDR |
+| [4. Lead-lag](#épica-4--lead-lag-línea-base) | 061–076, 217, 228, 229, 234, 236, 237, 246 (+199 exploratorio) | B | Grafo dirigido con FDR |
 | [5. Descubrimiento causal](#épica-5--descubrimiento-causal) | 077–090, 235 | B | Grafo causal con PCMCI |
 | [6. Estabilidad](#épica-6--estabilidad-del-grafo) | 091–100 | B | ¿Aguanta el grafo en el tiempo? |
 | [7. Baselines](#épica-7--baselines-predictivos) | 101–114 | C | Los rivales del GNN |
@@ -43,11 +43,11 @@ Empieza en **MIAX-101**, que está libre. Mientras no se cierre, no avanza casi 
 
 | Vía | Tickets, en orden | Qué desbloquea |
 |---|---|---|
-| **Grafo para el modelo** | 083, 085, 234, 235, 087, 137 | El grafo de cada fold, estimado solo con el pasado |
+| **Grafo para el modelo** | 083, 085, 234, 235, 246, 087, 137 | El grafo de cada fold, estimado solo con el pasado |
 | **Modelos y validación** | 101, 109, 131 a 133, 139, 140, 103 a 108 | Los rivales del grafo y las métricas |
 | **Cartera y web** | 143 a 151 con predicciones sintéticas; 238, 159 y 239 | El test económico listo cuando lleguen los modelos, y el diseño aprobado |
 
-La 217 (control de liquidez) es obligatoria por D-39 y sigue sin hacer: conviene cerrarla antes de dar por bueno el grafo de la 137.
+La 246 necesita que los tres decidan qué hacer con las monedas de precio a saltos (PEPE). Hasta entonces la 087 y la 137 están paradas.
 
 ---
 
@@ -188,6 +188,7 @@ La 217 (control de liquidez) es obligatoria por D-39 y sigue sin hacer: conviene
 | MIAX-234 | [FIX] Contrato `B → C`, versión 2: el grafo guarda su **intervalo** y su **método**, y dos grafos del mismo fold no comparten fichero | 074 | Un grafo de correlación a 1 min y uno de PCMCI a 5 min del mismo fold se guardan los dos y se distinguen al cargarlos; un `lag` sin intervalo no se puede construir. Va **antes de 087 y 117** |
 | MIAX-236 | Robustez del escalado por volatilidad ante saltos bruscos (ventana adaptativa o EWMA) | 064, 075 | El `xfail` estricto de `test_lead_lag_recovery.py` pasa a verde sin tocar su cota, o queda escrito por qué se acepta el límite; se mide si cambian las aristas de 2022T2 y 2022T4 |
 | MIAX-237 | Explicar 2024T1: por qué sale con densidad 0,88, un 61-73 % de aristas compatibles con Epps y PEPE con el 25 % de la fuerza | 070, 072, 073 | Una causa medida (un evento, unas pocas monedas o un cambio de mercado) o la constancia de que no se encuentra, con lo probado |
+| MIAX-246 | **[DECISIÓN DE LOS TRES]** Qué hacer con las monedas de precio a saltos dentro del factor de mercado: sacarlas del factor a partir de un salto (recomendado, medido solo con train), usar la mediana o no tocar nada | 237 | Opción elegida entre los tres con `docs/datos/2024t1.md` delante; si cambia el factor, aplicada en un solo sitio, con test de que el salto se mide sin datos de test, y repetidos los estudios que cambien. Va **antes de 087** |
 | MIAX-199 | [APARCADO, ver Épica 14] [EXPLORATORIO] Lead-lag entre series asíncronas solo en ventanas de solape (Hayashi-Yoshida + FDR) | 069, 065, 210 | Lead-lag cripto ↔ serie externa sin sesgo por huecos, con p-valores corregidos y figura |
 
 ---
@@ -208,7 +209,7 @@ La 217 (control de liquidez) es obligatoria por D-39 y sigue sin hacer: conviene
 | MIAX-084 | Banco de tiempos de PCMCI por tamaño de universo | 082, 083 | Tabla que dice qué cabe en el calendario |
 | MIAX-085 | Comparar PCMCI frente a correlación cruzada | 066, 081 | Cuántas aristas sobreviven y cuáles caen |
 | MIAX-086 | Cuantificar las aristas indirectas eliminadas | 085 | Número concreto para la memoria |
-| MIAX-087 | Grafo causal recalculado por fold | 081, 234, 235 | Un grafo por fold, nunca uno global |
+| MIAX-087 | Grafo causal recalculado por fold | 081, 234, 235, 246 | Un grafo por fold, nunca uno global |
 | MIAX-088 | Tests con series sintéticas de causalidad conocida | 079 | Recupera la estructura inyectada |
 | MIAX-089 | Figura: grafo causal frente a grafo de correlación | 085 | Figura en `reports/figures/` |
 | MIAX-090 | Notebook de descubrimiento causal para la memoria | 086 | Narrativa reproducible |

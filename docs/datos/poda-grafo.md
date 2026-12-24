@@ -72,7 +72,7 @@ Grafo sin podar: 39 monedas de mediana y 742,5 aristas, densidad mediana **0,50*
 
 - **El grafo deja de ser una malla:** la densidad baja de 0,45 a 0,19 de mediana y se mueve entre 0,14 y 0,21 en todos los folds. Es estable: lo fija sobre todo el máximo de entrantes.
 - **Ya no hay fragilidad en 2024.** Con la caché incompleta y el suelo 0,015, 2024T3 dejaba sin entrantes al 41 % de las monedas y aislaba al 24 %. Con la caché completa y el suelo 0,010, el peor fold (2024T3) deja el 89 % de las monedas con entrantes y aísla al 3 %. **El suelo frágil era, sobre todo, un efecto de la caché incompleta**; no hace falta un suelo relativo.
-- **2024T1 es raro sin podar:** densidad 0,88 (1234 aristas de 1406 pares). La poda lo deja en 0,21, como los demás, pero conviene mirarlo en 073 o en 137.
+- **2024T1 es raro sin podar:** densidad 0,88 (1234 aristas de 1406 pares). La poda lo deja en 0,21, como los demás, pero podar no quita las aristas falsas, solo limita cuántas quedan. La causa es PEPE dentro del factor (MIAX-237, [2024t1.md](2024t1.md)): sin ella son 326 aristas.
 - **No se reelige con estos datos:** los folds de evaluación solo describen.
 
 ## 5. Qué no responde
