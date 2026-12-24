@@ -24,28 +24,7 @@ from miax.models import dataset as dataset_module
 from miax.models import splits as module
 from miax.utils.folds import RESERVED_FROM, WALK_FORWARD_TESTS, check_holdout
 from miax.viz import factor_comparison
-
-
-def _step(horizon: str) -> pd.Timedelta:
-    return pd.Timedelta(horizon.replace("m", "min"))
-
-
-def _dataset(test_start: pd.Timestamp, horizon: str) -> FoldDataset:
-    """Fold de ventanas reales (12 + 3 meses) con una moneda y todo ceros."""
-    train_start, start, test_end = fold_windows(test_start)
-    times = pd.date_range(train_start, test_end, freq=_step(horizon), inclusive="left")
-    return FoldDataset(
-        fold=f"{start:%Y-%m-%d}",
-        horizon=horizon,
-        symbols=("A",),
-        features=("residual",),
-        times=times.as_unit("ms"),
-        x=np.zeros((len(times), 1, 1), dtype="float32"),
-        y=np.zeros((len(times), 1)),
-        train_start=train_start,
-        test_start=start,
-        test_end=test_end,
-    )
+from tests.unit.synthetic_fold import step_of, zero_fold
 
 
 @pytest.fixture
@@ -55,7 +34,7 @@ def loads(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, dict]]:
 
     def fake(test_start: pd.Timestamp, horizon: str, **kwargs: object) -> FoldDataset:
         calls.append((f"{test_start:%Y-%m-%d}", horizon, kwargs))
-        return _dataset(test_start, horizon)
+        return zero_fold(test_start, horizon)
 
     monkeypatch.setattr(module, "load_fold_dataset", fake)
     return calls
@@ -87,7 +66,7 @@ def test_twelve_folds_in_order_and_contiguous(loads: list) -> None:
 @pytest.mark.parametrize("horizon", ["5m", "1h"])
 def test_test_parts_cover_three_years_but_one_bar_per_quarter(horizon: str) -> None:
     """Los 12 test no se repiten y solo falta la ultima barra de cada trimestre."""
-    step = _step(horizon)
+    step = step_of(horizon)
     served = decision_grid(WALK_FORWARD_TESTS[0], horizon)
     for fold in WALK_FORWARD_TESTS[1:]:
         served = served.append(decision_grid(fold, horizon))
@@ -104,27 +83,30 @@ def test_test_parts_cover_three_years_but_one_bar_per_quarter(horizon: str) -> N
 @pytest.mark.parametrize("horizon", ["1m", "5m", "15m", "1h"])
 def test_fit_then_validation_then_test_without_overlap(horizon: str) -> None:
     """Ni las horas ni las respuestas de un tramo alcanzan el siguiente."""
-    step = _step(horizon)
-    dataset = _dataset(pd.Timestamp("2024-04-01", tz="UTC"), horizon)
+    step = step_of(horizon)
+    dataset = zero_fold(pd.Timestamp("2024-04-01", tz="UTC"), horizon)
     split = split_fold(dataset)
     validation_start = pd.Timestamp("2024-02-01", tz="UTC")
     assert split.dataset is dataset
     assert split.fit_times[0] == dataset.train_start
-    assert split.fit_times[-1] + step == validation_start - step
+    # Purga de 1 h (132) antes de cada corte, sea cual sea H.
+    purge = pd.Timedelta(hours=1)
+    assert split.fit_times[-1] == validation_start - purge - step
     assert split.validation_times[0] == validation_start
-    assert split.validation_times[-1] + step == dataset.test_start - step
+    assert split.validation_times[-1] == dataset.test_start - purge - step
     assert split.test_times.equals(decision_grid(dataset.fold, horizon))
     assert split.test_times[0] == dataset.test_start
     train = dataset.times[dataset.decision_mask("train")]
     assert split.fit_times.isin(train).all() and split.validation_times.isin(train).all()
-    # Entre ajuste y validacion solo falta la franja cuya respuesta cae en validation_start.
+    # Entre ajuste y validacion solo falta la franja purgada antes de validation_start.
     used = split.fit_times.append(split.validation_times)
-    assert train.difference(used).equals(pd.DatetimeIndex([validation_start - step]))
+    gap = pd.date_range(validation_start - purge, validation_start, freq=step, inclusive="left")
+    assert train.difference(used).equals(gap.as_unit("ms"))
 
 
 def test_parts_work_as_times_of_the_train_loader() -> None:
     """Ajuste y validacion entran tal cual en `iter_batches` como `times` de train."""
-    split = split_fold(_dataset(pd.Timestamp("2024-04-01", tz="UTC"), "1h"))
+    split = split_fold(zero_fold(pd.Timestamp("2024-04-01", tz="UTC"), "1h"))
     for times in (split.fit_times, split.validation_times):
         batches = iter_batches(split.dataset, "train", lookback=1, batch_size=5000, times=times)
         assert [t for batch in batches for t in batch.times] == list(times)
@@ -132,7 +114,7 @@ def test_parts_work_as_times_of_the_train_loader() -> None:
 
 def test_without_validation_the_fit_is_the_whole_train() -> None:
     """Con 0 meses la validacion queda vacia."""
-    dataset = _dataset(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
+    dataset = zero_fold(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
     split = split_fold(dataset, validation_months=0)
     assert split.fit_times.equals(dataset.times[dataset.decision_mask("train")])
     assert len(split.validation_times) == 0
@@ -141,7 +123,7 @@ def test_without_validation_the_fit_is_the_whole_train() -> None:
 @pytest.mark.parametrize("months", [-1, 12, 24])
 def test_bad_validation_months(months: int) -> None:
     """Negativo, o tan largo que no queda ajuste."""
-    dataset = _dataset(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
+    dataset = zero_fold(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
     with pytest.raises(ValueError, match="validation_months"):
         split_fold(dataset, validation_months=months)
 
@@ -199,7 +181,7 @@ def test_previous_fold_is_freed_before_loading_the_next(monkeypatch: pytest.Monk
     def fake(test_start: pd.Timestamp, horizon: str, **_: object) -> FoldDataset:
         gc.collect()
         alive.extend(ref() is not None for ref in loaded)
-        dataset = _dataset(test_start, horizon)
+        dataset = zero_fold(test_start, horizon)
         loaded.append(weakref.ref(dataset))
         return dataset
 
@@ -280,7 +262,7 @@ def test_tests_can_be_a_one_shot_iterable(loads: list) -> None:
 
 def test_validation_does_not_change_the_dataset() -> None:
     """La validacion solo elige horas: residuos y respuesta son los del train completo."""
-    dataset = _dataset(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
+    dataset = zero_fold(pd.Timestamp("2024-04-01", tz="UTC"), "1h")
     assert all(split_fold(dataset, validation_months=m).dataset is dataset for m in (0, 4))
 
 
@@ -296,7 +278,7 @@ def test_train_shorter_than_validation_raises() -> None:
     train_start = pd.Timestamp("2024-03-01", tz="UTC")
     end = pd.Timestamp("2024-07-01", tz="UTC")
     times = pd.date_range(train_start, end, freq="1h", inclusive="left")
-    full = _dataset(start, "1h")
+    full = zero_fold(start, "1h")
     short = FoldDataset(
         fold=full.fold,
         horizon="1h",

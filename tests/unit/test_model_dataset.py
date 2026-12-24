@@ -14,8 +14,6 @@ from miax.eval.beta_study import horizon_residuals, load_fold
 from miax.features.factor_lagged import LaggedFactor
 from miax.features.factor_mean import MeanFactor
 from miax.features.panel_store import cached_panel
-from miax.ingest import save_klines
-from miax.ingest.klines import KLINE_COLUMNS, KLINE_DTYPES
 from miax.ingest.universe import to_ms
 from miax.models import (
     FEATURES,
@@ -23,141 +21,46 @@ from miax.models import (
     build_predictions,
     decision_grid,
     iter_batches,
-    load_fold_dataset,
     target_frame,
 )
 from miax.models import dataset as dataset_module
-
-SEED = 109
-ONE_MIN = pd.Timedelta(minutes=1)
-TEST_START = pd.Timestamp("2024-04-01", tz="UTC")
-TEST_END = pd.Timestamp("2024-07-01", tz="UTC")
-# El fold real pide 12 meses de train y 3 de test; aqui se acortan a dias para ir rapido.
-TRAIN_START = pd.Timestamp("2024-03-24", tz="UTC")
-SHORT_END = pd.Timestamp("2024-04-04", tz="UTC")
-# Actividad relativa: base de 7 dias anteriores, asi que las velas empiezan antes del train.
-DATA_START = TRAIN_START - pd.Timedelta(days=8)
-N_MINUTES = int((SHORT_END + pd.Timedelta(days=1) - DATA_START) // ONE_MIN)
-SYMBOLS = ["BTCUSDT", "CCCUSDT", "AAAUSDT"]
-UNIVERSE = pd.DataFrame({"period_start": TEST_START, "period_end": SHORT_END, "symbol": SYMBOLS})
-GAP_COIN = "CCCUSDT"
-# Minutos sin velas de una moneda, dentro del train.
-GAP = (TRAIN_START + pd.Timedelta(days=2), TRAIN_START + pd.Timedelta(days=2, minutes=40))
-HORIZONS = ["1m", "5m", "15m", "1h"]
-
-
-def _short_windows(
-    test_start: pd.Timestamp, *, train_months: int = 12, test_months: int = 3
-) -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]:
-    """Ventanas de un fold de juguete: 8 dias de train y 3 de test."""
-    return TRAIN_START, test_start, SHORT_END
-
-
-def _factor() -> MeanFactor:
-    """El factor media con un minimo de filas acorde al train de juguete."""
-    return MeanFactor(min_periods=100)
-
-
-def _minute(moment: pd.Timestamp) -> int:
-    """Posicion de la vela que abre en `moment`."""
-    return int((moment - DATA_START) // ONE_MIN)
-
-
-def _data() -> dict[str, dict[str, np.ndarray]]:
-    """Cierre, volumen y operaciones por minuto de cada moneda."""
-    rng = np.random.default_rng(SEED)
-    factor = rng.normal(0.0, 0.001, N_MINUTES)
-    return {
-        symbol: {
-            "close": 100.0
-            * np.exp(np.cumsum((0.7 + 0.2 * k) * factor + rng.normal(0.0, 0.001, N_MINUTES))),
-            "quote": np.exp(rng.normal(5.0, 0.5, N_MINUTES)),
-            "trades": rng.integers(1, 100, N_MINUTES),
-        }
-        for k, symbol in enumerate(SYMBOLS)
-    }
-
-
-def _write_cache(base_dir: Path, data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Guarda las velas de 1 min, sin las del hueco de `GAP_COIN`."""
-    for symbol, values in data.items():
-        keep = np.ones(N_MINUTES, dtype=bool)
-        if symbol == GAP_COIN:
-            keep[_minute(GAP[0]) : _minute(GAP[1])] = False
-        rows = np.flatnonzero(keep)
-        open_times = to_ms(DATA_START) + rows * 60_000
-        n = len(rows)
-        close = values["close"][rows]
-        frame = pd.DataFrame(
-            {
-                "open_time": open_times,
-                "open": close,
-                "high": close,
-                "low": close,
-                "close": close,
-                "volume": [1.0] * n,
-                "close_time": open_times + 59_999,
-                "quote_asset_volume": values["quote"][rows],
-                "num_trades": values["trades"][rows],
-                "taker_buy_base": [0.5] * n,
-                "taker_buy_quote": [5.0] * n,
-                "ignore": [0.0] * n,
-            },
-            columns=KLINE_COLUMNS,
-        ).astype(KLINE_DTYPES)
-        save_klines(frame, symbol, "1m", base_dir=base_dir)
-    return base_dir
-
-
-def _altered(
-    data: dict[str, dict[str, np.ndarray]], start: pd.Timestamp
-) -> dict[str, dict[str, np.ndarray]]:
-    """Las mismas velas salvo las que abren desde `start`, alteradas en precio y actividad."""
-    rng = np.random.default_rng(SEED + 1)
-    lo = _minute(start)
-    out = {}
-    for symbol, values in data.items():
-        copy = {name: array.copy() for name, array in values.items()}
-        copy["close"][lo:] *= np.exp(rng.normal(0.0, 0.3, N_MINUTES - lo))
-        copy["quote"][lo:] *= np.exp(rng.normal(0.0, 2.0, N_MINUTES - lo))
-        copy["trades"][lo:] = copy["trades"][lo:] * 7 + 3
-        out[symbol] = copy
-    return out
-
-
-def _load(
-    base_dir: Path, horizon: str, universe: pd.DataFrame = UNIVERSE, **kwargs: object
-) -> FoldDataset:
-    """`load_fold_dataset` con las ventanas cortas."""
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(study_module, "fold_windows", _short_windows)
-        return load_fold_dataset(
-            TEST_START,
-            horizon,
-            universe=universe,
-            base_dir=base_dir,
-            cache_dir=base_dir / "panel",
-            make_model=_factor,
-            **kwargs,
-        )
+from tests.unit.synthetic_fold import (
+    GAP,
+    GAP_COIN,
+    HORIZONS,
+    ONE_MIN,
+    SEED,
+    SHORT_END,
+    SYMBOLS,
+    TEST_END,
+    TEST_START,
+    TRAIN_START,
+    UNIVERSE,
+    altered,
+    load_short,
+    mean_factor,
+    short_windows,
+    synthetic_data,
+    write_cache,
+)
 
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, dict[str, np.ndarray]]:
     """Velas sinteticas compartidas."""
-    return _data()
+    return synthetic_data()
 
 
 @pytest.fixture(scope="module")
 def cache(tmp_path_factory: pytest.TempPathFactory, data: dict) -> Path:
     """Cache sintetica sin alterar."""
-    return _write_cache(tmp_path_factory.mktemp("klines"), data)
+    return write_cache(tmp_path_factory.mktemp("klines"), data)
 
 
 @pytest.fixture(scope="module")
 def datasets(cache: Path) -> dict[str, FoldDataset]:
     """Un dataset por horizonte."""
-    return {horizon: _load(cache, horizon) for horizon in HORIZONS}
+    return {horizon: load_short(cache, horizon) for horizon in HORIZONS}
 
 
 @pytest.fixture(scope="module")
@@ -185,6 +88,8 @@ def _manual_dataset(t_train: int = 20, t_test: int = 8) -> FoldDataset:
         train_start=start,
         test_start=TEST_START,
         test_end=TEST_START + t_test * step,
+        # Sin purga: aqui se prueba el cargador, con un train de solo 20 barras.
+        purge=pd.Timedelta(0),
     )
 
 
@@ -208,7 +113,7 @@ def test_x_up_to_t_ignores_every_later_candle(
     """Alterar las velas que abren desde `cut` no cambia `x` en ninguna hora <= `cut`."""
     cut = TEST_START + pd.Timedelta(hours=7)
     before = datasets[horizon]
-    after = _load(_write_cache(tmp_path, _altered(data, cut)), horizon)
+    after = load_short(write_cache(tmp_path, altered(data, cut)), horizon)
     past = np.asarray(before.times <= cut)
     np.testing.assert_array_equal(before.x[past], after.x[past])
     # Control: cada feature si cambia despues del corte.
@@ -222,11 +127,14 @@ def test_changing_test_changes_nothing_of_train(
 ) -> None:
     """Alterar desde test_start deja igual `x`, `y` y las betas de train."""
     before = datasets[horizon]
-    base = _write_cache(tmp_path, _altered(data, TEST_START))
-    after = _load(base, horizon)
+    base = write_cache(tmp_path, altered(data, TEST_START))
+    after = load_short(base, horizon)
     train = before.decision_mask("train")
-    np.testing.assert_array_equal(before.x[train], after.x[train])
-    np.testing.assert_array_equal(before.y[train], after.y[train])
+    # Sin purga tambien: la hora de margen no tapa una fuga menor de 1 h.
+    unpurged = dataclasses.replace(before, purge=pd.Timedelta(0)).decision_mask("train")
+    for mask in (train, unpurged):
+        np.testing.assert_array_equal(before.x[mask], after.x[mask])
+        np.testing.assert_array_equal(before.y[mask], after.y[mask])
     # La fila que cierra en test_start solo usa velas de train: tampoco cambia.
     boundary = before.times.get_loc(TEST_START)
     np.testing.assert_array_equal(before.x[: boundary + 1], after.x[: boundary + 1])
@@ -239,7 +147,8 @@ def test_split_never_lets_train_reach_test(datasets: dict[str, FoldDataset], hor
     dataset = datasets[horizon]
     step = pd.Timedelta(horizon.replace("m", "min"))
     train, test = dataset.decision_mask("train"), dataset.decision_mask("test")
-    assert dataset.times[train][-1] + step == TEST_START - step
+    # Purga de 1 h (132): la ultima hora de train es test_start - 1 h - H.
+    assert dataset.times[train][-1] == TEST_START - pd.Timedelta(hours=1) - step
     assert dataset.times[train][0] == TRAIN_START
     assert not (train & test).any()
     assert dataset.times[test][0] == TEST_START
@@ -317,9 +226,9 @@ def test_features_match_the_one_minute_panel(
     )
     minutes = int(pd.Timedelta(horizon.replace("m", "min")) / ONE_MIN)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(study_module, "fold_windows", _short_windows)
+        patch.setattr(study_module, "fold_windows", short_windows)
         fold = load_fold(TEST_START, universe=UNIVERSE, base_dir=cache, cache_dir=cache / "panel")
-    residual = horizon_residuals(fold, _factor, horizon, part="all", base_dir=cache)
+    residual = horizon_residuals(fold, mean_factor, horizon, part="all", base_dir=cache)
     np.testing.assert_array_equal(dataset.x[..., 0], residual.to_numpy(dtype="float32"))
     vol = panel.features["realized_vol"].loc[dataset.times, list(dataset.symbols)]
     np.testing.assert_array_equal(dataset.x[..., 1], vol.to_numpy(dtype="float32"))
@@ -363,9 +272,9 @@ def test_dropped_coin_in_the_middle_does_not_shift_columns(cache: Path) -> None:
     universe = pd.DataFrame(
         {"period_start": TEST_START, "period_end": SHORT_END, "symbol": symbols}
     )
-    dataset = _load(cache, "1m", universe=universe)
+    dataset = load_short(cache, "1m", universe=universe)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(study_module, "fold_windows", _short_windows)
+        patch.setattr(study_module, "fold_windows", short_windows)
         fold = load_fold(TEST_START, universe=universe, base_dir=cache, cache_dir=cache / "panel")
     assert "ZZZUSDT" in fold.symbols and "ZZZUSDT" not in fold.kept
     assert dataset.symbols == tuple(fold.kept)
@@ -388,9 +297,9 @@ def test_first_bar_without_enough_minutes_is_nan(
 ) -> None:
     """La barra que cierra en train_start solo tiene un minuto: entra segun el umbral sobre H."""
     assert np.isnan(datasets["5m"].x[0, :, 2:]).all()
-    low = _load(cache, "5m", min_bar_valid_share=0.2)
+    low = load_short(cache, "5m", min_bar_valid_share=0.2)
     assert np.isfinite(low.x[0, :, 2:]).all()
-    high = _load(cache, "5m", min_bar_valid_share=0.21)
+    high = load_short(cache, "5m", min_bar_valid_share=0.21)
     assert np.isnan(high.x[0, :, 2:]).all()
 
 
@@ -443,7 +352,7 @@ def test_dataset_types_and_read_only(ds: FoldDataset) -> None:
 
 def test_features_subset_and_order(cache: Path, ds: FoldDataset) -> None:
     """Se pueden pedir menos features y en otro orden; `y` no cambia."""
-    other = _load(cache, "5m", features=("rel_trades", "residual"))
+    other = load_short(cache, "5m", features=("rel_trades", "residual"))
     np.testing.assert_array_equal(other.x[..., 0], ds.x[..., 3])
     np.testing.assert_array_equal(other.x[..., 1], ds.x[..., 0])
     np.testing.assert_array_equal(other.y, ds.y)
@@ -453,14 +362,14 @@ def test_features_subset_and_order(cache: Path, ds: FoldDataset) -> None:
 def test_bad_features(cache: Path, features: tuple[str, ...]) -> None:
     """Features vacias, repetidas o desconocidas."""
     with pytest.raises(ValueError, match="features"):
-        _load(cache, "5m", features=features)
+        load_short(cache, "5m", features=features)
 
 
 @pytest.mark.parametrize(("horizon", "share"), [("2m", 0.5), ("5m", 0.0), ("5m", 1.5)])
 def test_bad_load_arguments(cache: Path, horizon: str, share: float) -> None:
     """Horizonte o umbral no validos."""
     with pytest.raises(ValueError):
-        _load(cache, horizon, min_bar_valid_share=share)
+        load_short(cache, horizon, min_bar_valid_share=share)
 
 
 @pytest.mark.parametrize("lags", [0, 3])
@@ -468,14 +377,14 @@ def test_bad_load_arguments(cache: Path, horizon: str, share: float) -> None:
 def test_residuals_all_is_train_plus_test(cache: Path, horizon: str, lags: int) -> None:
     """`part="all"` es exactamente la union de train y test."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(study_module, "fold_windows", _short_windows)
+        patch.setattr(study_module, "fold_windows", short_windows)
         fold = load_fold(TEST_START, universe=UNIVERSE, base_dir=cache, cache_dir=cache / "panel")
     bar = pd.Timedelta(horizon.replace("m", "min"))
 
     def make_model() -> MeanFactor | LaggedFactor:
         if not lags:
-            return _factor()
-        return LaggedFactor(_factor(), lags=lags, bar=bar, min_periods=100)
+            return mean_factor()
+        return LaggedFactor(mean_factor(), lags=lags, bar=bar, min_periods=100)
 
     parts = [
         horizon_residuals(fold, make_model, horizon, part=part, base_dir=cache)
@@ -685,7 +594,7 @@ def test_bar_mean_divides_by_the_minutes_present() -> None:
 
 def test_full_bars_pass_a_threshold_of_one(cache: Path, ds: FoldDataset) -> None:
     """`min_bar_valid_share=1` es valido y conserva las barras completas."""
-    strict = _load(cache, "5m", min_bar_valid_share=1.0)
+    strict = load_short(cache, "5m", min_bar_valid_share=1.0)
     present = np.isfinite(strict.x[..., 2])
     assert present.any()
     np.testing.assert_array_equal(strict.x[..., 2][present], ds.x[..., 2][present])
@@ -701,7 +610,7 @@ def test_panel_and_residual_grid_mismatch_raises(
 
     monkeypatch.setattr(study_module, "horizon_residuals", short)
     with pytest.raises(RuntimeError, match="no casan"):
-        _load(cache, "5m")
+        load_short(cache, "5m")
 
 
 def test_target_frame_follows_the_part() -> None:

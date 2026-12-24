@@ -12,6 +12,9 @@ WALK_FORWARD_TESTS: tuple[str, ...] = tuple(
 # 2026 se reserva entero para la evaluacion final (D-37): ninguna eleccion puede verlo.
 RESERVED_FROM = pd.Timestamp("2026-01-01", tz="UTC")
 
+# Franja que se quita antes de cada corte: el horizonte mas largo de D-04.
+DEFAULT_PURGE = pd.Timedelta(hours=1)
+
 
 def check_holdout(test_start: pd.Timestamp, test_end: pd.Timestamp, allow_holdout: bool) -> None:
     """`ValueError` si el test entra en la reserva y no se ha permitido."""

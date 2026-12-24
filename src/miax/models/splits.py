@@ -41,21 +41,44 @@ def split_fold(dataset: FoldDataset, *, validation_months: int = 2) -> FoldSplit
     # El factor se ajusto con todo el train, validacion incluida: no hay fuga al test, pero la
     # validacion sale algo optimista.
     train = dataset.decision_mask("train")
-    answer = dataset.times + pd.Timedelta(milliseconds=interval_ms(dataset.horizon))
-    # Sin fuga: en ajuste la respuesta (t, t + H] acaba antes de validation_start.
-    fit = train & (answer < validation_start)
+    # Sin fuga: la franja purgada del ajuste acaba antes de validation_start.
+    fit = dataset.ends_before(validation_start)
     # Sin fuga: validacion es train (acaba antes de test_start) y va despues de todo el ajuste.
     validation = train & (dataset.times >= validation_start)
     if not fit.any():
         raise ValueError(
             f"validation_months={validation_months} no deja horas de ajuste en {dataset.fold}"
         )
-    return FoldSplit(
+    if validation_months > 0 and not validation.any():
+        raise ValueError(
+            f"validation_months={validation_months} con purge={dataset.purge} "
+            f"no deja horas de validacion en {dataset.fold}"
+        )
+    split = FoldSplit(
         dataset=dataset,
         fit_times=dataset.times[fit],
         validation_times=dataset.times[validation],
         test_times=dataset.times[dataset.decision_mask("test")],
     )
+    check_no_overlap(split)
+    return split
+
+
+def check_no_overlap(split: FoldSplit) -> None:
+    """`ValueError` si ajuste, validacion y test no quedan separados por `max(H, purge)`.
+
+    Cuenta sobre las horas ya elegidas, sin usar las mascaras del dataset.
+    """
+    dataset = split.dataset
+    horizon = pd.Timedelta(milliseconds=interval_ms(dataset.horizon))
+    gap = max(horizon, dataset.purge)
+    fit, validation, test = split.fit_times, split.validation_times, split.test_times
+    # Sin fuga: la ultima franja de cada tramo debe acabar antes de la primera hora del siguiente.
+    if len(validation) and not fit.max() + gap < validation.min():
+        raise ValueError(f"el ajuste de {dataset.fold} llega a la validacion")
+    # `test_start` aparte: un `test` recortado por delante no relaja la regla.
+    if not fit.append(validation).max() + gap < min(test.min(), dataset.test_start):
+        raise ValueError(f"el train de {dataset.fold} llega al test")
 
 
 def _test_starts(tests: Sequence[str], allow_holdout: bool) -> list[pd.Timestamp]:
