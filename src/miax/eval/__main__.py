@@ -1,8 +1,8 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics` y
-`pcmci-vs-corr`.
+`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
+`pcmci-vs-corr` y `liquidity-control`.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from miax.eval.factor_sensitivity import (
     write_factor_sensitivity_tables,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
+from miax.eval.liquidity_control import study_liquidity, write_liquidity_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
 from miax.eval.network_study import study_network, write_network_tables
@@ -272,6 +273,37 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     causal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    liquid = subparsers.add_parser(
+        "liquidity-control",
+        description="Cuanto del lead-lag es solo el liquido adelantando al iliquido (MIAX-217).",
+    )
+    liquid.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    liquid.add_argument(
+        "--exclude",
+        nargs="+",
+        default=[],
+        help=(
+            "Monedas fuera del factor y del grafo, p. ej. PEPEUSDT. Usar otra --out-dir para no "
+            "pisar las tablas con todas las monedas."
+        ),
+    )
+    liquid.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    liquid.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    liquid.add_argument(
         "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
     )
     return parser
@@ -571,6 +603,32 @@ def _run_pcmci_vs_corr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_liquidity_control(args: argparse.Namespace) -> int:
+    """Subcomando `liquidity-control`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_liquidity(
+            args.tests, exclude=args.exclude, jobs=args.jobs, rebuild=args.rebuild
+        )
+        write_liquidity_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el control de liquidez: %s", exc)
+        return 1
+    logger.info("Decision del control de liquidez:\n%s", result.decision.to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -619,6 +677,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-vs-residual": _run_raw_vs_residual,
     "network-metrics": _run_network_metrics,
     "pcmci-vs-corr": _run_pcmci_vs_corr,
+    "liquidity-control": _run_liquidity_control,
 }
 
 

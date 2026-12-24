@@ -10,9 +10,8 @@ mezcla autocorrelacion propia, otras monedas y cambio de muestra, sin separar lo
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
-from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -32,12 +31,12 @@ from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
+from miax.utils.parallel import limited_blas_threads
 
 logger = get_logger(__name__)
 
 HORIZON = "5m"
 _NUMBER_FORMAT = "%.10g"
-_BLAS_VARIABLES = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 SIMPLE_COLUMNS = ["source", "target", "corr", "n_obs", "p_value"]
 PAIR_TABLE_COLUMNS = [
     "source",
@@ -281,21 +280,6 @@ def _compare_fold(
     return row, table
 
 
-@contextmanager
-def _limited_blas_threads(threads: int) -> Iterator[None]:
-    """Fija los hilos BLAS que heredan los procesos hijos y restaura el entorno al salir."""
-    previous = {name: os.environ.get(name) for name in _BLAS_VARIABLES}
-    os.environ.update(dict.fromkeys(_BLAS_VARIABLES, str(threads)))
-    try:
-        yield
-    finally:
-        for name, value in previous.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-
-
 def _summarize(folds: pd.DataFrame) -> pd.DataFrame:
     """Mediana, minimo y maximo de cada metrica entre los folds sin error."""
     valid = folds[folds["error"] == ""]
@@ -403,7 +387,7 @@ def study_pcmci_vs_corr(
     else:
         threads = max(1, (os.cpu_count() or 1) // jobs)
         pending: list[Future | tuple[dict[str, object], None]] = []
-        with _limited_blas_threads(threads):
+        with limited_blas_threads(threads):
             pool = ProcessPoolExecutor(max_workers=jobs)
             try:
                 for test_start in starts:

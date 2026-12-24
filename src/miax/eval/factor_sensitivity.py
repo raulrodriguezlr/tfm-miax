@@ -197,6 +197,16 @@ def returns_edges(
     )
 
 
+def fold_residuals(fold: FoldData, make_model: Callable[[], FactorModel]) -> pd.DataFrame:
+    """Residuos de test de un fold con el factor ajustado en train; `FactorFitError` si falla."""
+    # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
+    # sin reajustar (D-03): los residuos de test no ven nada posterior al ajuste.
+    fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
+    if fit.n_failed:
+        raise FactorFitError("ajuste del factor fallido")
+    return fit.residuals
+
+
 def fold_edges(
     fold: FoldData,
     make_model: Callable[[], FactorModel],
@@ -211,13 +221,8 @@ def fold_edges(
     engine: str = "direct",
 ) -> pd.DataFrame:
     """Aristas de lead-lag de un fold con los residuos de un factor; ValueError si algo falla."""
-    # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
-    # sin reajustar (D-03): los residuos de test no ven nada posterior al ajuste.
-    fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
-    if fit.n_failed:
-        raise FactorFitError("ajuste del factor fallido")
     return returns_edges(
-        fit.residuals,
+        fold_residuals(fold, make_model),
         alpha=alpha,
         fdr_method=fdr_method,
         min_abs_corr=min_abs_corr,
