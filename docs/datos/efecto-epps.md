@@ -66,7 +66,7 @@ Caché completa (D-59), 2026-12-08. La referencia D-54 cuadra: 2025T1 da **710 a
 ## 4. Conclusión
 
 - **El lead-lag del grafo no es, en su mayoría, efecto Epps.** En un fold típico, entre un 10 % y un 27 % de las aristas cumple la regla, con mediana del 14 % al 17 %.
-- **2024T1 es la excepción:** el 61 % al 73 % de sus aristas son compatibles con Epps. Es el mismo fold que en MIAX-231 salía con densidad 0,88 sin podar (1234 aristas de 1406 pares). Lo que lo infla es, sobre todo, precio rancio de retardo 1, no lead-lag de minutos. Conviene tenerlo en cuenta en 073 y 137.
+- **2024T1 es la excepción, y la causa es PEPE (MIAX-237):** sin ella en el factor, las aristas compatibles bajan al 18-21 %, como en los demás trimestres. Ver [2024t1.md](2024t1.md). Lo que sigue es lo que se veía con PEPE dentro: el 61 % al 73 % de sus aristas son compatibles con Epps. Es el mismo fold que en MIAX-231 salía con densidad 0,88 sin podar (1234 aristas de 1406 pares). Lo que lo infla es, sobre todo, precio rancio de retardo 1, no lead-lag de minutos. Conviene tenerlo en cuenta en 073 y 137.
 - Este ticket **no cambia el grafo ni el pipeline**. Si se decide actuar, hay tres opciones, de menos a más agresiva, para decidir entre los tres en un ticket aparte:
   1. no hacer nada y citar la cota en la memoria (lo justifican la mediana del 14 % al 17 % y que la poda de D-58 ya recorta);
   2. quitar las aristas `lower` de cada fold, calculadas en train para no mirar el test;

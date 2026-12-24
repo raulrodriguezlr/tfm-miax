@@ -85,7 +85,7 @@ En 2025T1 el precio de PEPE ya había subido, el salto mínimo era del 0,12 % y 
 
 **PCMCI limpia buena parte de este artefacto:** en esos tres folds quita del 80 % al 88 % de las aristas. Sin ellos, la mediana de supervivencia sube del 35 % al **44 %**, que describe mejor un trimestre normal.
 
-Esto se ha medido a 5 minutos y con la correlación simple. Falta ver cuánto pesa en el grafo de 1 minuto y decidir qué hacer con las monedas de precio a saltos: queda para MIAX-237.
+Esto se ha medido a 5 minutos y con la correlación simple. A 1 minuto pasa lo mismo y PEPE es la única moneda que lo provoca (MIAX-237, [2024t1.md](2024t1.md)). Qué hacer con las monedas de precio a saltos lo decide el equipo en MIAX-246.
 
 ## 6. Cómo leerlo
 
