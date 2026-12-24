@@ -15,6 +15,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Épica 10 (test económico)
+- Conversión de las predicciones en pesos de cartera, comprando y vendiendo la misma cantidad según el orden de las monedas en cada hora (MIAX-143)
+
 ### Añadido · Épica 9 (validación sin fuga)
 - Recorrido por los 12 trimestres de prueba con ajuste, validación y test separados en el tiempo, y 2026 protegido para que nadie lo use sin querer (MIAX-131)
 - Purga de una hora entre ajuste, validación y test, con una comprobación automática en cada reparto y una prueba de fuga con precios reales estropeados (MIAX-132)
