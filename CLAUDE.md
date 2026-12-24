@@ -76,7 +76,7 @@ Los cuatro subagentes están definidos en `.claude/agents/`. Se invocan por nomb
 | Trabajo | Skill |
 |---|---|
 | Cualquier código Python (pipeline, modelos, tests) | `senior-engineer` |
-| Cualquier cosa del dashboard (`app/`) | `frontend-design` |
+| Cualquier cosa del dashboard (`app/`) | `frontend-design`, y antes se lee [docs/diseno/ui.md](docs/diseno/ui.md) |
 | Visores interactivos (`visualizacion/`, §12) | `frontend-design` (y `senior-engineer` para su parte en `src/`) |
 
 Si no están instaladas, el arranque de sesión te avisa (ver §9). No empieces a programar sin ellas: el objetivo es que el código de los tres se parezca.
@@ -303,7 +303,7 @@ Cada integrante conecta su cuenta de Trello a Claude (ajustes de conectores en c
 
 ### 7.2. Cómo se mueven las tarjetas
 
-El *Backlog* tiene los 196 tickets, ordenados por número. **Cada uno se sirve de ahí**: eliges el ticket más bajo disponible cuyas dependencias estén en *Done*, y lo arrastras a *Sprint actual*.
+El *Backlog* tiene los tickets pendientes, ordenados por número. El orden que conviene seguir está en «Orden recomendado» de [BACKLOG.md](docs/project/BACKLOG.md). **Cada uno se sirve de ahí**: eliges el ticket más bajo disponible cuyas dependencias estén en *Done*, y lo arrastras a *Sprint actual*.
 
 ```
 📥 Backlog  ──tú eliges──►  🎯 Sprint actual  ──►  🔨 In Progress  ──PR──►  👀 Review  ──merge──►  ✅ Done
@@ -344,7 +344,7 @@ Si tienes el conector activo:
 
 ### 7.5. Fuente de verdad
 
-**El backlog canónico es [docs/project/BACKLOG.md](docs/project/BACKLOG.md)**, con los 196 tickets, sus dependencias y su criterio de "hecho". Trello es la vista de estado, no el contenido.
+**El backlog canónico es [docs/project/BACKLOG.md](docs/project/BACKLOG.md)**, con todos los tickets, sus dependencias y su criterio de "hecho". Trello es la vista de estado, no el contenido.
 
 Si los dos discrepan, manda el fichero del repo. Si un ticket cambia de alcance, se cambia en el markdown y luego en la tarjeta.
 
@@ -490,7 +490,7 @@ El tribunal lee castellano y el equipo también. Lo único en inglés es lo que 
    3. El resto (053, 215, 216, 228), cuando se vuelvan a usar sus números.
 4. **Hasta entonces**, no se comparan conteos de monedas, aristas ni pares entre personas, y todo número que vaya a la memoria se marca como provisional.
 
-**Estado (2026-12-08):** la 230 está mergeada; Raúl ha resincronizado (146 carpetas, 32–39 monedas por fold) y en la 231 ha repetido 068, D-50, D-54, 056 y 057. Ninguna conclusión se cae: el placebo mejora, la poda pasa a suelo 0,010 y deja de aislar monedas, y el retraso al mercado pesa más de lo que parecía en 056. Hay un zip nuevo de la caché (`klines_1m_2026-12-08.zip`) para el Drive. **Falta:** que Piettro y Alonso resincronicen.
+**Estado (2026-12-08):** la 230 está mergeada; Raúl ha resincronizado (146 carpetas, 32–39 monedas por fold) y en la 231 ha repetido 068, D-50, D-54, 056 y 057. Ninguna conclusión se cae: el placebo mejora, la poda pasa a suelo 0,010 y deja de aislar monedas, y el retraso al mercado pesa más de lo que parecía en 056. Hay un zip nuevo de la caché (`klines_1m_2026-12-08.zip`) para el Drive. Alonso resincronizó el 2026-12-11 y sus tablas cuadran con las de Raúl. **Falta:** Piettro.
 
 Cuando los tres hayáis resincronizado y repetido los estudios, esta sección se borra y queda solo la entrada en ESTADO.
 
