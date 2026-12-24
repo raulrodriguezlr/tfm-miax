@@ -123,7 +123,7 @@ def _count(mask: np.ndarray) -> int:
     return int(mask.sum())
 
 
-def _is_safe_name(value: object) -> bool:
+def is_safe_name(value: object) -> bool:
     """Indica si es un texto valido como parte de un nombre de carpeta (`[a-z0-9_]+`)."""
     return isinstance(value, str) and _SAFE_NAME.fullmatch(value) is not None
 
@@ -131,7 +131,7 @@ def _is_safe_name(value: object) -> bool:
 def _key_problems(method: object, interval: object, factor: object) -> list[str]:
     """Fallos de `method`, `interval` y `factor`, los tres que forman el nombre de la carpeta."""
     problems = []
-    if not _is_safe_name(factor):
+    if not is_safe_name(factor):
         problems.append(f"factor debe ser un texto [a-z0-9_]+, es {factor!r}")
     if method not in METHODS:
         problems.append(f"method debe ser uno de {METHODS}, es {method!r}")
