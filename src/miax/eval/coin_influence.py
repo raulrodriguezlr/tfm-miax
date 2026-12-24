@@ -7,9 +7,8 @@ cambia ni el factor ni el universo. La misma medida se puede repetir por mes nat
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator, Sequence
-from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,7 +25,7 @@ from miax.ingest.store import DEFAULT_BASE_DIR, load_klines
 from miax.ingest.universe import load_universe, to_ms
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
-from miax.utils.parallel import limited_blas_threads
+from miax.utils.parallel import run_bounded
 
 logger = get_logger(__name__)
 
@@ -125,29 +124,12 @@ def _run_graphs(
     tasks: Iterator[tuple[_Key, pd.DataFrame]], params: dict[str, object], jobs: int
 ) -> dict[_Key, _Graph]:
     """Un grafo por tarea; con `jobs > 1` nunca hay mas de `jobs` residuos en vuelo."""
-    if jobs == 1:
-        return {key: _graph_task(residuals, params) for key, residuals in tasks}
-    futures: dict[_Key, Future] = {}
-    running: set[Future] = set()
-    with limited_blas_threads(max(1, (os.cpu_count() or 1) // jobs)):
-        pool = ProcessPoolExecutor(max_workers=jobs)
-        try:
-            while True:
-                # Se espera antes de pedir la tarea: pedirla ya ajusta el factor y ocupa memoria.
-                if len(running) >= jobs:
-                    done, running = wait(running, return_when=FIRST_COMPLETED)
-                    for finished in done:
-                        finished.result()  # un fallo inesperado para aqui, sin preparar mas
-                task = next(tasks, None)
-                if task is None:
-                    break
-                key, residuals = task
-                futures[key] = pool.submit(_graph_task, residuals, params)
-                running.add(futures[key])
-            return {key: future.result() for key, future in futures.items()}
-        finally:
-            # Ante un fallo no esperado no se empiezan las tareas en cola.
-            pool.shutdown(cancel_futures=True)
+    return run_bounded(
+        _graph_task,
+        ((key, (residuals, params)) for key, residuals in tasks),
+        jobs,
+        executor=ProcessPoolExecutor,
+    )
 
 
 def _coin_stats(residuals: pd.DataFrame, symbols: Sequence[str]) -> pd.DataFrame:

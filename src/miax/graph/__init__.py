@@ -27,7 +27,12 @@ from miax.graph.lead_lag import (
     select_peak_lags,
 )
 from miax.graph.pcmci import PcmciResult, pcmci_edges, pcmci_qvalues, run_pcmci
-from miax.graph.prune import DEFAULT_MAX_IN_DEGREE, DEFAULT_MIN_ABS_CORR, prune_edges
+from miax.graph.prune import (
+    DEFAULT_MAX_IN_DEGREE,
+    DEFAULT_MIN_ABS_CORR,
+    TRAIN_PRUNING,
+    prune_edges,
+)
 from miax.graph.significance import (
     MethodComparison,
     PlaceboResult,
@@ -45,6 +50,7 @@ __all__ = [
     "INTERVALS",
     "METHODS",
     "MISSING_FLAG",
+    "TRAIN_PRUNING",
     "FoldGraph",
     "LagSweep",
     "MethodComparison",
