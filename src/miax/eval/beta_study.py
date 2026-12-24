@@ -18,6 +18,7 @@ from miax.features.factor import FactorModel
 from miax.features.factor_btc import BtcFactor
 from miax.features.factor_mean import MeanFactor
 from miax.features.factor_pca import PcaFactor
+from miax.features.panel import Panel
 from miax.features.panel_store import PANEL_DIR, cached_panel
 from miax.features.resample import bar_factor, horizon_returns_from_cache
 from miax.ingest.klines import DAY_MS
@@ -152,20 +153,28 @@ def project_fixed(
 
     `fit_returns` puede tener otra frecuencia que `test` (betas de 5 min sobre retornos de 1 min).
     """
+    return _project_parts(make_model, fit_returns, [test])[0]
+
+
+def _project_parts(
+    make_model: Callable[[], FactorModel],
+    fit_returns: pd.DataFrame,
+    parts: Sequence[pd.DataFrame],
+) -> list[ResidualFit]:
+    """Como `project_fixed`, con un solo ajuste y cada tramo proyectado por separado."""
     # fit_returns acaba antes que test (lo garantiza quien llama) y transform no reajusta (D-03).
     model = make_model()
     try:
         model.fit(fit_returns)
-        residuals = model.transform(test)
-        factor = _first_column(model.factors(test))
+        projected = [(model.transform(p), _first_column(model.factors(p))) for p in parts]
     except ValueError as exc:
         logger.warning("Ajuste fallido (%s): residuo en NaN", exc)
-        return _failed(test.index, test.columns, 1, 1)
+        return [_failed(p.index, p.columns, 1, 1) for p in parts]
     betas: pd.Series | None = getattr(model, "betas", None)
     symbol = getattr(model, "symbol", None)
     if betas is not None and symbol is not None:
         betas = betas.drop(index=symbol, errors="ignore")
-    return ResidualFit(residuals, factor, 1, 0, betas)
+    return [ResidualFit(residuals, factor, 1, 0, betas) for residuals, factor in projected]
 
 
 def horizon_residuals(
@@ -173,15 +182,15 @@ def horizon_residuals(
     make_model: Callable[[], FactorModel],
     horizon: str = "5m",
     *,
-    part: Literal["train", "test"] = "train",
+    part: Literal["train", "test", "all"] = "train",
     base_dir: str | Path = DEFAULT_BASE_DIR,
 ) -> pd.DataFrame:
-    """Residuos del train o del test de un fold a `horizon`, con el factor ajustado solo en train.
+    """Residuos del train, del test o de ambos (`all`) a `horizon`, con el factor de train.
 
     `FactorFitError` si el ajuste falla o no queda ningun residuo.
     """
-    if part not in ("train", "test"):
-        raise ValueError(f"part debe ser 'train' o 'test': {part!r}")
+    if part not in ("train", "test", "all"):
+        raise ValueError(f"part debe ser 'train', 'test' o 'all': {part!r}")
 
     def returns_between(start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         return horizon_returns_from_cache(
@@ -194,19 +203,23 @@ def horizon_residuals(
         train = fold.returns_train
     else:
         train = returns_between(fold.train_start, fold.test_start)
-    if part == "train":
-        target = train
-    elif horizon == BASE_HORIZON:
-        target = fold.returns_test
-    else:
-        target = returns_between(fold.test_start, fold.test_end)
-    fit = project_fixed(make_model, train, target)
-    if fit.n_failed:
-        raise FactorFitError(f"ajuste del factor a {horizon} fallido")
-    # Un train con menos filas que el minimo del modelo deja betas NaN sin marcar el fallo.
-    if fit.residuals.isna().all(axis=None):
-        raise FactorFitError(f"residuos a {horizon} sin ningun dato: train demasiado corto o vacio")
-    return fit.residuals
+    targets = [train] if part != "test" else []
+    if part != "train":
+        if horizon == BASE_HORIZON:
+            targets.append(fold.returns_test)
+        else:
+            targets.append(returns_between(fold.test_start, fold.test_end))
+    # Sin fuga: cada tramo se proyecta por separado, asi los retardos de test no leen train.
+    fits = _project_parts(make_model, train, targets)
+    for fit in fits:
+        if fit.n_failed:
+            raise FactorFitError(f"ajuste del factor a {horizon} fallido")
+        # Un train con menos filas que el minimo del modelo deja betas NaN sin marcar el fallo.
+        if fit.residuals.isna().all(axis=None):
+            raise FactorFitError(
+                f"residuos a {horizon} sin ningun dato: train demasiado corto o vacio"
+            )
+    return pd.concat([f.residuals for f in fits]) if part == "all" else fits[0].residuals
 
 
 def rolling_residuals(
@@ -448,7 +461,7 @@ def _warn_missing_history(
         )
 
 
-def load_fold(
+def load_fold_with_panel(
     test_start: pd.Timestamp,
     *,
     universe: pd.DataFrame,
@@ -458,8 +471,11 @@ def load_fold(
     rebuild: bool = False,
     base_dir: str | Path = DEFAULT_BASE_DIR,
     cache_dir: str | Path = PANEL_DIR,
-) -> FoldData:
-    """Carga los retornos de 1 min de train y test de un fold, solo con monedas validas en train."""
+) -> tuple[FoldData, Panel]:
+    """Como `load_fold`, y ademas el panel de 1 min de `[train_start, test_end)` ya cargado.
+
+    El panel lleva todas las monedas del universo (`symbols`), no solo las de `kept`.
+    """
     train_start, start, test_end = fold_windows(
         test_start, train_months=train_months, test_months=test_months
     )
@@ -484,7 +500,7 @@ def load_fold(
     logger.info("Fold %s: %d monedas con datos suficientes en train", label, len(kept))
     _warn_missing_history(label, universe, symbols, kept, train_start, base_dir=base_dir)
     returns = panel.features["return"][kept]
-    return FoldData(
+    fold = FoldData(
         label,
         symbols,
         kept,
@@ -495,6 +511,32 @@ def load_fold(
         start,
         test_end,
     )
+    return fold, panel
+
+
+def load_fold(
+    test_start: pd.Timestamp,
+    *,
+    universe: pd.DataFrame,
+    train_months: int = 12,
+    test_months: int = 3,
+    min_train_valid_share: float = 0.5,
+    rebuild: bool = False,
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+    cache_dir: str | Path = PANEL_DIR,
+) -> FoldData:
+    """Carga los retornos de 1 min de train y test de un fold, solo con monedas validas en train."""
+    fold, _ = load_fold_with_panel(
+        test_start,
+        universe=universe,
+        train_months=train_months,
+        test_months=test_months,
+        min_train_valid_share=min_train_valid_share,
+        rebuild=rebuild,
+        base_dir=base_dir,
+        cache_dir=cache_dir,
+    )
+    return fold
 
 
 def _check_horizons(horizons: Sequence[str]) -> list[str]:
