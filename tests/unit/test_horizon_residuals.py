@@ -306,7 +306,7 @@ def test_gaps_stay_nan(
 # --- errores, contrato y determinismo -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("part", ["", "Train", "val", "all"])
+@pytest.mark.parametrize("part", ["", "Train", "val", "both"])
 def test_invalid_part_fails_before_reading(
     fold: FoldData, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, part: str
 ) -> None:
@@ -421,3 +421,30 @@ def test_output_feeds_pcmci_and_recovers_lead(fold: FoldData, cache: Path) -> No
     assert result.val[i, j, 1] > 0.3
     assert result.p_value[i, j, 1] < 1e-10
     assert result.val[i, j, 1] > abs(result.val[j, i, 1]) + 0.2
+
+
+class _EmptyOn:
+    """Modelo de juguete cuyo residuo es todo NaN en el tramo que empieza en `start`."""
+
+    def __init__(self, start: pd.Timestamp) -> None:
+        self.start = start
+
+    def fit(self, returns: pd.DataFrame) -> None:
+        """No ajusta nada."""
+
+    def transform(self, returns: pd.DataFrame) -> pd.DataFrame:
+        return returns * (np.nan if returns.index[0] == self.start else 1.0)
+
+    def factors(self, returns: pd.DataFrame) -> pd.DataFrame:
+        return returns.iloc[:, :1]
+
+
+@pytest.mark.parametrize("start", [TRAIN_START, TEST_START])
+def test_all_fails_if_either_part_has_no_residuals(
+    fold: FoldData, tmp_path: Path, start: pd.Timestamp
+) -> None:
+    """Con `part="all"` basta un tramo sin ningun residuo para lanzar FactorFitError."""
+    with pytest.raises(FactorFitError, match="sin ningun dato"):
+        horizon_residuals(
+            fold, lambda: _EmptyOn(start), "1m", part="all", base_dir=tmp_path / "no-existe"
+        )
