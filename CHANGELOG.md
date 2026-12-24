@@ -20,6 +20,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ### Corregido · Épica 4 (grafo de lead-lag)
 - Repetidos con la caché completa los estudios de lead-lag: el suelo de peso por defecto de la poda (`prune_edges`) pasa de 0,015 a 0,010, el que elige la misma regla sobre 2022, y deja de aislar monedas en 2024; el placebo queda calibrado también en LUNA; la señal idiosincrática y la insensibilidad al factor se confirman (MIAX-231)
+- El fichero que pasa el grafo de un fold al modelo guarda con qué método y a qué intervalo se estimó, y dos grafos del mismo fold ya no se borran uno a otro; el retardo se puede leer en minutos (MIAX-234)
 
 ### Añadido · Épica 11 (visualización)
 - Diseño de la web de la defensa en `docs/diseno/ui.md`: una historia de nueve escenas que avanza con el scroll, con el grafo en 3D y vídeos ligados al recorrido, y un laboratorio para explorar los resultados. Se corrigen las dependencias del backlog y se crean los tickets que faltaban (MIAX-233)

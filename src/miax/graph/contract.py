@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -16,13 +18,14 @@ import numpy as np
 import pandas as pd
 
 from miax.graph.adjacency import build_adjacency, lag_matrix
+from miax.ingest.klines import interval_ms
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
 
 log = get_logger(__name__)
 
 GRAPH_DIR = "data/processed/graphs"
-GRAPH_FORMAT_VERSION = 1
+GRAPH_FORMAT_VERSION = 2
 CONVENTION = "fila adelanta a columna; lag>0 = fila adelanta"
 META_KEYS = (
     "format_version",
@@ -31,11 +34,19 @@ META_KEYS = (
     "estimation_start",
     "estimation_end",
     "factor",
+    "method",
+    "interval",
     "params",
     "convention",
     "created_at",
 )
 _ARRAY_KEYS = ("weight", "corr", "lag", "meta")
+METHODS = ("lead_lag", "pcmci")
+# Horizontes de D-04: una sola grafia por duracion, para no repartir un grafo entre carpetas.
+INTERVALS = ("1m", "5m", "15m", "1h")
+_MINUTE_MS = 60_000
+# factor forma parte del nombre de la carpeta: sin separadores ni puntos.
+_SAFE_NAME = re.compile(r"[a-z0-9_]+")
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,8 @@ class FoldGraph:
     estimation_start: pd.Timestamp
     estimation_end: pd.Timestamp
     factor: str
+    method: str
+    interval: str
     params: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -61,6 +74,11 @@ class FoldGraph:
     def n_edges(self) -> int:
         """Numero de aristas dirigidas (casillas con retardo mayor que 0)."""
         return int((self.lag > 0).sum())
+
+    @property
+    def lag_minutes(self) -> np.ndarray:
+        """Retardos N x N en minutos (int64): `lag` por los minutos de `interval`."""
+        return self.lag * (interval_ms(self.interval) // _MINUTE_MS)
 
     def to_edges(self) -> pd.DataFrame:
         """Tabla `source, target, lag, weight, corr, sign` ordenada como `build_edges` (D-53)."""
@@ -103,6 +121,23 @@ def _is_utc(stamp: object) -> bool:
 def _count(mask: np.ndarray) -> int:
     """Numero de casillas `True` de una mascara."""
     return int(mask.sum())
+
+
+def _is_safe_name(value: object) -> bool:
+    """Indica si es un texto valido como parte de un nombre de carpeta (`[a-z0-9_]+`)."""
+    return isinstance(value, str) and _SAFE_NAME.fullmatch(value) is not None
+
+
+def _key_problems(method: object, interval: object, factor: object) -> list[str]:
+    """Fallos de `method`, `interval` y `factor`, los tres que forman el nombre de la carpeta."""
+    problems = []
+    if not _is_safe_name(factor):
+        problems.append(f"factor debe ser un texto [a-z0-9_]+, es {factor!r}")
+    if method not in METHODS:
+        problems.append(f"method debe ser uno de {METHODS}, es {method!r}")
+    if interval not in INTERVALS:
+        problems.append(f"interval debe ser uno de {INTERVALS}, es {interval!r}")
+    return problems
 
 
 def validate_fold_graph(graph: FoldGraph) -> None:
@@ -183,8 +218,7 @@ def validate_fold_graph(graph: FoldGraph) -> None:
         if graph.estimation_start >= graph.estimation_end:
             problems.append("estimation_start debe ser anterior a estimation_end")
 
-    if not isinstance(graph.factor, str) or not graph.factor:
-        problems.append("factor debe ser un texto no vacio")
+    problems += _key_problems(graph.method, graph.interval, graph.factor)
 
     if problems:
         raise ValueError("el grafo no cumple el contrato B -> C:\n- " + "\n- ".join(problems))
@@ -198,6 +232,8 @@ def build_fold_graph(
     estimation_start: pd.Timestamp,
     estimation_end: pd.Timestamp,
     factor: str,
+    method: str,
+    interval: str,
     params: dict[str, Any] | None = None,
 ) -> FoldGraph:
     """Monta el `FoldGraph` desde las aristas podadas con `build_adjacency` y `lag_matrix`."""
@@ -215,6 +251,8 @@ def build_fold_graph(
         estimation_start=_to_utc(estimation_start),
         estimation_end=_to_utc(estimation_end),
         factor=factor,
+        method=method,
+        interval=interval,
         params=dict(params or {}),
     )
     validate_fold_graph(graph)
@@ -237,13 +275,23 @@ def _to_utc(stamp: pd.Timestamp) -> pd.Timestamp:
     return stamp if stamp.tzinfo is None else stamp.tz_convert("UTC")
 
 
-def graph_path(test_start: pd.Timestamp, *, cache_dir: str | Path = GRAPH_DIR) -> Path:
-    """Ruta del fichero de un fold: `{cache_dir}/fold-YYYY-MM-DD.npz`, con la fecha del test."""
+def graph_path(
+    test_start: pd.Timestamp,
+    *,
+    method: str,
+    interval: str,
+    factor: str,
+    cache_dir: str | Path = GRAPH_DIR,
+) -> Path:
+    """Ruta del grafo de un fold: `{cache_dir}/{method}-{interval}-{factor}/fold-YYYY-MM-DD.npz`."""
+    problems = _key_problems(method, interval, factor)
+    if problems:
+        raise ValueError("; ".join(problems))
     moment = _to_utc(test_start)
     if moment.tzinfo is None:
         raise ValueError("test_start debe tener zona horaria")
     stem = moment.strftime("%Y-%m-%d" if moment == moment.normalize() else "%Y-%m-%dT%H%M%S")
-    return resolve_repo_path(cache_dir) / f"fold-{stem}.npz"
+    return resolve_repo_path(cache_dir) / f"{method}-{interval}-{factor}" / f"fold-{stem}.npz"
 
 
 def _native(value: object) -> int | float | bool | str:
@@ -263,13 +311,21 @@ def save_fold_graph(graph: FoldGraph, *, cache_dir: str | Path = GRAPH_DIR) -> P
         "estimation_start": graph.estimation_start.isoformat(),
         "estimation_end": graph.estimation_end.isoformat(),
         "factor": graph.factor,
+        "method": graph.method,
+        "interval": graph.interval,
         "params": dict(graph.params),
         "convention": CONVENTION,
         "created_at": datetime.now(UTC).isoformat(),
     }
     # El meta se serializa ANTES de escribir nada: un fallo aqui no deja ficheros a medias.
     meta_text = json.dumps(meta, default=_native)
-    target = graph_path(graph.test_start, cache_dir=cache_dir)
+    target = graph_path(
+        graph.test_start,
+        method=graph.method,
+        interval=graph.interval,
+        factor=graph.factor,
+        cache_dir=cache_dir,
+    )
     target.parent.mkdir(parents=True, exist_ok=True)
     # Nombre unico en la misma carpeta: dos procesos a la vez no se pisan el temporal.
     descriptor, tmp_name = tempfile.mkstemp(
@@ -286,6 +342,7 @@ def save_fold_graph(graph: FoldGraph, *, cache_dir: str | Path = GRAPH_DIR) -> P
                 lag=graph.lag,
                 meta=np.array(meta_text),
             )
+        _warn_if_replacing_other(target, json.loads(meta_text))
         # os.replace es atomico: un lector ve el fichero anterior o el nuevo, nunca uno a medias.
         os.replace(tmp, target)
     except BaseException:
@@ -295,19 +352,25 @@ def save_fold_graph(graph: FoldGraph, *, cache_dir: str | Path = GRAPH_DIR) -> P
     return target
 
 
-def load_fold_graph(path: str | Path) -> FoldGraph:
-    """Carga un grafo guardado (sin pickle) y lo valida; `ValueError` si no es valido."""
-    target = resolve_repo_path(path)
-    if not target.is_file():
-        raise ValueError(f"{target} no existe")
+def _read_file(target: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    """Lee `weight`, `corr`, `lag` y `meta` de un `.npz` sin pickle; `ValueError` si no se puede."""
     try:
-        with np.load(target, allow_pickle=False) as data:
+        # El descriptor lo cierra el `with`: un fichero corrupto no queda abierto.
+        with target.open("rb") as handle, np.load(handle, allow_pickle=False) as data:
             missing = [key for key in _ARRAY_KEYS if key not in data.files]
             if missing:
                 raise ValueError(f"{target}: faltan los arrays {missing}")
             weight, corr, lag = data["weight"], data["corr"], data["lag"]
             meta_array = data["meta"]
-    except (OSError, EOFError, KeyError, zipfile.BadZipFile) as exc:
+    # NotImplementedError y RuntimeError: zipfile ante compresion desconocida o flag de cifrado.
+    except (
+        OSError,
+        EOFError,
+        KeyError,
+        RuntimeError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as exc:
         raise ValueError(f"{target} esta corrupto o no es un grafo: {exc!r}") from exc
     except ValueError as exc:
         raise ValueError(f"{target} no se puede leer: {exc}") from exc
@@ -319,6 +382,34 @@ def load_fold_graph(path: str | Path) -> FoldGraph:
             raise TypeError("meta no es un objeto JSON")
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{target}: meta ilegible: {exc}") from exc
+    return weight, corr, lag, meta
+
+
+def _warn_if_replacing_other(target: Path, meta: dict[str, Any]) -> None:
+    """Avisa si el fichero a sustituir cambia monedas, ventana o `params`, o no se puede leer."""
+    if not target.exists():
+        return
+    try:
+        previous = _read_file(target)[3]
+    except ValueError as exc:
+        log.warning("se sustituye un grafo ilegible: %s", exc)
+        return
+    # Se compara el JSON ordenado: el orden de las claves no cuenta como cambio.
+    changed = [
+        key
+        for key in ("symbols", "estimation_start", "estimation_end", "params")
+        if json.dumps(previous.get(key), sort_keys=True) != json.dumps(meta[key], sort_keys=True)
+    ]
+    if changed:
+        log.warning("se sustituye %s, cambian: %s", target, ", ".join(changed))
+
+
+def load_fold_graph(path: str | Path) -> FoldGraph:
+    """Carga un grafo guardado (sin pickle) y lo valida; `ValueError` si no es valido."""
+    target = resolve_repo_path(path)
+    if not target.is_file():
+        raise ValueError(f"{target} no existe")
+    weight, corr, lag, meta = _read_file(target)
     if meta.get("format_version") != GRAPH_FORMAT_VERSION:
         raise ValueError(f"{target}: version de formato distinta de {GRAPH_FORMAT_VERSION}")
     absent = [key for key in META_KEYS if key not in meta]
@@ -334,6 +425,8 @@ def load_fold_graph(path: str | Path) -> FoldGraph:
             estimation_start=pd.Timestamp(meta["estimation_start"]),
             estimation_end=pd.Timestamp(meta["estimation_end"]),
             factor=meta["factor"],
+            method=meta["method"],
+            interval=meta["interval"],
             params=dict(meta["params"]),
         )
     except (TypeError, ValueError) as exc:
