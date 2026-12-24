@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from miax.eval.beta_study import TABLES_DIR, FoldData, load_fold
+from miax.eval.beta_study import TABLES_DIR, FoldData, drop_symbols, load_fold
 from miax.eval.factor_sensitivity import fold_residuals
 from miax.eval.loo_factor import DEFAULT_TESTS
 from miax.features.factor_mean import MeanFactor
@@ -481,12 +481,7 @@ def study_liquidity(
         found.update(out)
         if out:
             # Se quitan antes del ajuste: no entran en el factor ni en el grafo.
-            kept = [s for s in fold.kept if s not in removed]
-            fold = fold._replace(
-                kept=kept,
-                returns_train=fold.returns_train[kept],
-                returns_test=fold.returns_test[kept],
-            )
+            fold = drop_symbols(fold, out)
         liquidity = coin_liquidity(fold.kept, fold.test_start, fold.test_end, base_dir=base_dir)
         return fold, liquidity, ";".join(out)
 

@@ -584,6 +584,7 @@ def test_registry_has_all_subcommands() -> None:
         "network-metrics",
         "pcmci-vs-corr",
         "liquidity-control",
+        "coin-influence",
     }
 
 
