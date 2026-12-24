@@ -17,6 +17,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ### Añadido · Épica 7 (baselines predictivos)
 - Definición de la tarea común a todos los modelos: qué se predice, a qué horizontes, con qué grafo y en qué formato se entregan las predicciones (MIAX-101)
+- Dataset y cargador comunes a todos los modelos: mismas entradas, misma respuesta y un único corte entre entrenamiento y prueba (MIAX-109)
 
 ### Corregido · Épica 1 (ingesta)
 - La caché de velas cubre el año de entrenamiento de cada fold: `sync` baja por defecto 373 días antes del primer periodo de cada moneda (antes 7), y `load_fold` avisa cuando descarta una moneda que ya cotizaba porque falta su historia en la caché, en vez de quitarla en silencio. Hay que volver a sincronizar la caché (MIAX-230)
