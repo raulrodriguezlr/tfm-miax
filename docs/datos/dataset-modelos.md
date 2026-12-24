@@ -80,8 +80,51 @@ table = build_predictions(y_pred, target, fold=dataset.fold, model="martingale",
 - El entrenamiento tiene más vacíos sobre todo por las monedas que empezaron a cotizar durante ese año: TAO, ENA, ETHFI y BOME no tienen datos hasta marzo o abril de 2024, y les falta entre un 21 % y un 28 % de las respuestas.
 - A 1 minuto la carga llega a unos 3,9 GB de memoria, y recorrer todo el entrenamiento en lotes de 512 tarda unos 2 segundos.
 
-## 5. Qué no hace
+## 5. Recorrer los 12 trimestres (MIAX-131)
 
-- **Validación** para parar el entrenamiento a tiempo y recorrido por los 12 trimestres: MIAX-131. `iter_batches` ya acepta una lista de horas para eso.
+*Walk-forward* es entrenar con un año, probar en el trimestre siguiente, avanzar un trimestre y repetir. Así se imita lo que pasaría de verdad: siempre se predice el futuro con datos del pasado. Son 12 pruebas, de 2023T1 a 2025T4 (D-37).
+
+```python
+from miax.models import iter_batches, walk_forward
+
+for split in walk_forward("5m"):
+    dataset, fit, validation, test = split
+    for batch in iter_batches(
+        dataset, "train", times=fit, lookback=12, batch_size=256, shuffle=True, seed=0
+    ):
+        ...  # ajustar el modelo
+    for batch in iter_batches(dataset, "train", times=validation, lookback=12, batch_size=256):
+        ...  # decidir cuándo parar
+    for batch in iter_batches(dataset, "test", lookback=12, batch_size=256):
+        ...  # predecir y guardar
+    del split, dataset  # sin esto hay dos trimestres en memoria mientras carga el siguiente
+```
+
+Cada trimestre se parte en tres tramos, siempre en este orden:
+
+| Tramo | Qué es | Para qué |
+|---|---|---|
+| Ajuste | Los 10 primeros meses del entrenamiento | Aprender |
+| Validación | Los 2 últimos meses del entrenamiento | Decidir cuándo parar y con qué ajustes quedarse |
+| Test | El trimestre siguiente | Medir. No se usa para decidir nada |
+
+- La respuesta de cada muestra termina antes de que empiece el tramo siguiente.
+- **La validación sale algo optimista**: el factor de mercado se ajusta con los 12 meses, validación incluida. No afecta al test.
+- **2026 está bajo llave.** Se reserva para la evaluación final (MIAX-218), y pedir un fold que lo toque da error si no se escribe `allow_holdout=True`. El candado está en `load_fold_dataset`, la puerta por la que pasan todos los modelos.
+
+Comprobado con los 12 trimestres reales, guardando la predicción «siempre 0» de cada uno y juntando después las tablas:
+
+| Horizonte | Horas de prueba | Filas | Respuestas vacías | Disco |
+|---|---|---|---|---|
+| 5 min | 315.636 | 11.834.622 | 4,5 % | 98 MB |
+| 1 h | 26.292 | 985.806 | 5,3 % | 10 MB |
+
+- Las horas cubren 2023, 2024 y 2025 sin huecos ni repeticiones. Falta una sola barra por trimestre, la última, cuya respuesta ya cae en el siguiente.
+- Entran entre 32 y 39 monedas según el trimestre.
+- **2023 tiene más vacíos que el resto**: un 11 % en 2023T2 y un 18 % en 2023T3 a 5 minutos, frente a un 0,5 % a 6 % desde 2024. No es un fallo de descarga. En el verano de 2023 muchas monedas pequeñas pasaban minutos enteros sin una sola operación (CHZ, un 24 % de los minutos), y sin operaciones no hay retorno que predecir. Conviene recordarlo al comparar trimestres: en esos dos, la nota sale de menos monedas y más líquidas.
+- **Memoria:** cada trimestre usa entre 2 y 4 GB al cargar. Tres a la vez llegaron a agotar la memoria del equipo de prueba.
+
+## 6. Qué no hace
+
 - **Purga**, la franja extra de seguridad antes del corte: MIAX-132.
 - **Tensores de torch y grafo:** los añade quien haga los modelos (MIAX-115 en adelante). Aquí todo es numpy.

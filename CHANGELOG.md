@@ -15,6 +15,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Épica 9 (validación sin fuga)
+- Recorrido por los 12 trimestres de prueba con ajuste, validación y test separados en el tiempo, y 2026 protegido para que nadie lo use sin querer (MIAX-131)
+
 ### Añadido · Épica 7 (baselines predictivos)
 - Definición de la tarea común a todos los modelos: qué se predice, a qué horizontes, con qué grafo y en qué formato se entregan las predicciones (MIAX-101)
 - Dataset y cargador comunes a todos los modelos: mismas entradas, misma respuesta y un único corte entre entrenamiento y prueba (MIAX-109)

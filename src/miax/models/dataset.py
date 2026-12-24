@@ -17,6 +17,7 @@ from miax.ingest.klines import interval_ms
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
 from miax.models.task import HORIZONS, forward_target
+from miax.utils.folds import check_holdout
 from miax.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -225,15 +226,18 @@ def load_fold_dataset(
     min_bar_valid_share: float = 0.5,
     base_dir: str | Path = DEFAULT_BASE_DIR,
     cache_dir: str | Path = PANEL_DIR,
+    allow_holdout: bool = False,
 ) -> FoldDataset:
     """Dataset de un fold a `horizon`, con el factor ajustado solo en train y sin escalar nada."""
     # Import diferido: `miax.eval` importara `miax.models` al evaluar (MIAX-139).
-    from miax.eval.beta_study import horizon_residuals, load_fold_with_panel
+    from miax.eval.beta_study import fold_windows, horizon_residuals, load_fold_with_panel
 
     step = _step(horizon)
     names = _check_features(features)
     if not 0 < min_bar_valid_share <= 1:
         raise ValueError(f"min_bar_valid_share debe estar en (0, 1]: {min_bar_valid_share}")
+    # La reserva se comprueba antes de leer universo, velas o panel.
+    check_holdout(test_start, fold_windows(test_start)[2], allow_holdout)
     fold, panel = load_fold_with_panel(
         test_start,
         universe=load_universe() if universe is None else universe,
