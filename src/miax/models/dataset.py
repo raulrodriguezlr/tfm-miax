@@ -17,7 +17,7 @@ from miax.ingest.klines import interval_ms
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
 from miax.models.task import HORIZONS, forward_target
-from miax.utils.folds import check_holdout
+from miax.utils.folds import DEFAULT_PURGE, check_holdout
 from miax.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -45,6 +45,12 @@ def _check_features(features: Sequence[str]) -> tuple[str, ...]:
     return names
 
 
+def _check_purge(purge: pd.Timedelta) -> None:
+    """`ValueError` si la purga no es un `Timedelta` no negativo (`NaT` tampoco vale)."""
+    if not isinstance(purge, pd.Timedelta) or purge < pd.Timedelta(0):
+        raise ValueError(f"purge debe ser un pd.Timedelta >= 0: {purge!r}")
+
+
 def _read_only(array: np.ndarray) -> np.ndarray:
     """Vista de solo lectura, sin copiar los datos."""
     view = array.view()
@@ -69,10 +75,12 @@ class FoldDataset:
     train_start: pd.Timestamp
     test_start: pd.Timestamp
     test_end: pd.Timestamp
+    purge: pd.Timedelta = DEFAULT_PURGE
 
     def __post_init__(self) -> None:
         """Valida formas, rejilla, monedas y valores, y deja los arrays de solo lectura."""
         step = _step(self.horizon)
+        _check_purge(self.purge)
         symbols = tuple(self.symbols)
         if not symbols or len(set(symbols)) != len(symbols):
             raise ValueError(f"symbols vacio o con nombres repetidos: {list(symbols)}")
@@ -108,14 +116,19 @@ class FoldDataset:
         object.__setattr__(self, "x", _read_only(self.x))
         object.__setattr__(self, "y", _read_only(self.y))
 
+    def ends_before(self, cut: pd.Timestamp) -> np.ndarray:
+        """Horas con `t + max(H, purge)` anterior a `cut`: la unica regla de purga."""
+        # Sin fuga: la respuesta (t, t + H] acaba antes de `cut`; purge < H no acorta la franja.
+        return np.asarray(self.times + max(_step(self.horizon), self.purge) < cut)
+
     def decision_mask(self, part: Literal["train", "test"]) -> np.ndarray:
         """Horas de decision del train o del test. Es la unica definicion de split del proyecto."""
         if part not in _PARTS:
             raise ValueError(f"part debe ser 'train' o 'test': {part!r}")
-        answer = self.times + _step(self.horizon)
         if part == "train":
-            # Sin fuga: la respuesta (t, t + H] acaba antes de test_start, cuya fila ya es test.
-            return np.asarray(answer < self.test_start)
+            # Sin fuga: la franja purgada acaba antes de test_start, cuya fila ya es test.
+            return self.ends_before(self.test_start)
+        answer = self.times + _step(self.horizon)
         # Sin fuga: se decide en test y la respuesta acaba antes de test_end (igual que 101).
         return np.asarray((self.times >= self.test_start) & (answer < self.test_end))
 
@@ -227,6 +240,7 @@ def load_fold_dataset(
     base_dir: str | Path = DEFAULT_BASE_DIR,
     cache_dir: str | Path = PANEL_DIR,
     allow_holdout: bool = False,
+    purge: pd.Timedelta = DEFAULT_PURGE,
 ) -> FoldDataset:
     """Dataset de un fold a `horizon`, con el factor ajustado solo en train y sin escalar nada."""
     # Import diferido: `miax.eval` importara `miax.models` al evaluar (MIAX-139).
@@ -234,6 +248,7 @@ def load_fold_dataset(
 
     step = _step(horizon)
     names = _check_features(features)
+    _check_purge(purge)
     if not 0 < min_bar_valid_share <= 1:
         raise ValueError(f"min_bar_valid_share debe estar en (0, 1]: {min_bar_valid_share}")
     # La reserva se comprueba antes de leer universo, velas o panel.
@@ -280,6 +295,7 @@ def load_fold_dataset(
         train_start=train_start,
         test_start=start,
         test_end=test_end,
+        purge=purge,
     )
 
 
