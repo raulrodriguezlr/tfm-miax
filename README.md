@@ -6,7 +6,7 @@
 
 **Trabajo de Fin de Máster** · Máster en Inteligencia Artificial aplicada a los Mercados Financieros (Instituto BME)
 
-**Estado:** propuesta aprobada internamente · fase de ingesta de datos
+**Estado:** datos, residualización y grafo de lead-lag terminados · descubrimiento causal en curso
 
 ---
 
