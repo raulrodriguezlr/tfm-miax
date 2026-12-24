@@ -15,7 +15,7 @@
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.51` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; MIAX-073 `.40`, MIAX-074 `.41`, MIAX-075 `.42`, MIAX-076 `.43`, MIAX-077 `.44`, MIAX-078 `.45`, MIAX-079 `.46`, MIAX-080 `.47`, MIAX-081 `.48`, MIAX-082 `.49`, MIAX-233 `.50`, MIAX-234 `.51`)
+**Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.52` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; MIAX-073 `.40`, MIAX-074 `.41`, MIAX-075 `.42`, MIAX-076 `.43`, MIAX-077 `.44`, MIAX-078 `.45`, MIAX-079 `.46`, MIAX-080 `.47`, MIAX-081 `.48`, MIAX-082 `.49`, MIAX-233 `.50`, MIAX-234 `.51`, MIAX-085 `.52`)
 
 ---
 
@@ -138,6 +138,14 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-24 · Raúl · MIAX-085
+- **Hecho:** `src/miax/eval/pcmci_vs_corr.py` y subcomando `python -m miax.eval pcmci-vs-corr [--jobs N]`: compara, sobre los mismos pares y residuos de 5 min del train, la correlación por permutación, la correlación con p por fórmula y PCMCI. Documento en `docs/datos/pcmci-vs-correlacion.md`.
+- **Resultado (12 folds, unos 14 min con 6 procesos):** de cada tres aristas de la correlación **sobrevive una** a PCMCI (mediana 35 %, de 12 % a 62 %), 4,2 veces más de lo que daría el azar y con el mismo signo. El 38 % de las aristas de PCMCI son nuevas. Caen más las débiles y las de signo negativo. El humo da las aristas de D-72: 177 en 2025T1 y 152 en 2022T2.
+- **Hallazgo que afecta a más tickets: PEPE infla 2024T1 a 2024T3.** Su precio solo podía moverse a saltos del 0,84 %, ese rebote entra en el factor media y se copia al residuo de todas. A 5 min, quitar solo PEPE baja las aristas simples **entre las demás monedas** de 420 a 101 (2024T1) y de 439 a 137 (2024T3); en 2025T1, de 246 a 229. **Sin medir todavía a 1 min**, que es el grafo principal (D-54, D-58): se mira en MIAX-237.
+- **Ojo al leer:** «cae» mezcla el pasado propio, otras monedas y la pérdida de filas por huecos. Repartirlo es de la 086. No se ha cambiado ningún factor ni universo.
+- **Para quien siga:** `reports/tables/pcmci_vs_corr_pairs.csv` tiene todos los pares con las tres q (sirve para 086 y 089). Con `jobs > 1` desde un script propio hace falta `if __name__ == "__main__"` (Windows).
+- **Integrado sin PR** (ver la entrada de MIAX-234).
 
 ### 2026-12-24 · Raúl · MIAX-234 (fix)
 - **Hecho:** contrato `B → C`, versión 2 (`src/miax/graph/contract.py`): `FoldGraph` y `build_fold_graph` exigen `method` e `interval`, cada combinación de método, intervalo y factor tiene su carpeta, y `lag_minutes` da el retardo en minutos. Tests en `tests/unit/test_graph_contract.py` y documento al día.
