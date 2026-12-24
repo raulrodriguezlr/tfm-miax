@@ -114,5 +114,5 @@ Se repiten unas **tres veces más de lo que daría el azar** (`aristas de train 
 ## 6. Qué no resuelve
 
 - Contrastar solo los pares prometedores (MIAX-083) ni la tabla sistemática de tiempos (MIAX-084).
-- El grafo por fold (MIAX-087). Los límites de la poda (D-58) siguen calibrados con la correlación simple de 1 min.
+- El grafo por fold (MIAX-087). La poda de estos grafos se calibró en la MIAX-235: PCMCI no se poda ([poda-grafo.md](poda-grafo.md), §6).
 - Los residuos del train son **dentro de muestra**: el factor se ha ajustado con esos mismos datos.
