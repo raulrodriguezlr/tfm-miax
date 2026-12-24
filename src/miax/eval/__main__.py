@@ -8,6 +8,7 @@ Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-se
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Callable
 
@@ -41,7 +42,10 @@ from miax.eval.pcmci_vs_corr import study_pcmci_vs_corr, write_pcmci_vs_corr_tab
 from miax.eval.prune_study import (
     CALIBRATION_TESTS,
     DEFAULT_MAX_DENSITY,
+    DEFAULT_MAX_IN_DEGREES,
     DEFAULT_MIN_IN_COVERAGE,
+    METHODS,
+    WINDOWS,
     choose_pruning,
     study_pruning,
     summarize_pruning,
@@ -57,6 +61,11 @@ logger = get_logger(__name__)
 
 DEFAULT_WINDOWS = (30, 90)
 DEFAULT_HORIZONS = ("1m", "5m", "15m")
+
+
+def _max_in_degree(text: str) -> int | None:
+    """Entero de `--max-in-degrees`, o `None` si es la palabra `none`."""
+    return None if text == "none" else int(text)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -152,7 +161,50 @@ def _build_parser() -> argparse.ArgumentParser:
         default=list(CALIBRATION_TESTS),
         help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2022T1 a 2022T4).",
     )
-    prune.add_argument("--prefix", default="calibration", help="Prefijo de las tablas de salida.")
+    prune.add_argument(
+        "--prefix",
+        default="calibration",
+        help=(
+            "Prefijo de las tablas de salida; fuera de lead_lag sobre test se le anade "
+            "_<window>_<method>."
+        ),
+    )
+    prune.add_argument(
+        "--method",
+        default="lead_lag",
+        choices=list(METHODS),
+        help="Metodo del grafo (por defecto lead_lag); pcmci exige --window train.",
+    )
+    prune.add_argument(
+        "--window",
+        default="test",
+        choices=list(WINDOWS),
+        help="Periodo con el que se estima el grafo (por defecto test).",
+    )
+    prune.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor de lead_lag (por defecto 199).",
+    )
+    prune.add_argument(
+        "--floors",
+        nargs="+",
+        type=float,
+        help="Suelos de peso >= 0 (por defecto, la rejilla de la ventana).",
+    )
+    prune.add_argument(
+        "--max-in-degrees",
+        nargs="+",
+        type=_max_in_degree,
+        help="Maximos de entrantes >= 1, o none para sin maximo (por defecto 3 5 8 none).",
+    )
+    prune.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
     prune.add_argument(
         "--max-density",
         type=float,
@@ -493,10 +545,33 @@ def _run_prune_study(args: argparse.Namespace) -> int:
     if not args.prefix or any(c in args.prefix for c in "/\\"):
         logger.error("--prefix debe ser un nombre sin separadores de ruta")
         return 2
+    if args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.method == "pcmci" and args.window != "train":
+        logger.error("--method pcmci exige --window train")
+        return 2
+    if any(not (math.isfinite(f) and f >= 0) for f in args.floors or []) or any(
+        k is not None and k < 1 for k in args.max_in_degrees or []
+    ):
+        logger.error("--floors debe ser >= 0 y --max-in-degrees enteros >= 1 o none")
+        return 2
+    prefix = args.prefix
+    if (args.method, args.window) != ("lead_lag", "test"):
+        prefix = f"{prefix}_{args.window}_{args.method}"  # no pisa las tablas de 068
     try:
-        folds = study_pruning(args.tests, rebuild=args.rebuild)
+        folds = study_pruning(
+            args.tests,
+            method=args.method,
+            window=args.window,
+            jobs=args.jobs,
+            n_shifts=args.n_shifts,
+            floors=args.floors,
+            max_in_degrees=args.max_in_degrees or DEFAULT_MAX_IN_DEGREES,
+            rebuild=args.rebuild,
+        )
         summary = summarize_pruning(folds)
-        write_pruning_tables(folds, summary, prefix=args.prefix)
+        write_pruning_tables(folds, summary, prefix=prefix)
     except (ValueError, RuntimeError, OSError, ConfigError) as exc:
         logger.error("Fallo el estudio de poda: %s", exc)
         return 1
