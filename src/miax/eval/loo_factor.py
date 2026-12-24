@@ -28,6 +28,7 @@ from miax.features.factor_pca import PcaFactor
 from miax.features.panel_store import PANEL_DIR
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
+from miax.utils.folds import WALK_FORWARD_TESTS
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
 
@@ -36,9 +37,7 @@ logger = get_logger(__name__)
 _NUMBER_FORMAT = "%.10g"
 
 # Los 12 trimestres de prueba de D-37 (2023T1 a 2025T4).
-DEFAULT_TESTS = tuple(
-    f"{year}-{month:02d}-01" for year in (2023, 2024, 2025) for month in (1, 4, 7, 10)
-)
+DEFAULT_TESTS = WALK_FORWARD_TESTS
 
 LOO_MAKERS: dict[str, Callable[[], FactorModel]] = {
     "mean": MeanFactor,

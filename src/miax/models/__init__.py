@@ -8,6 +8,7 @@ from miax.models.dataset import (
     load_fold_dataset,
     target_frame,
 )
+from miax.models.splits import FoldSplit, split_fold, walk_forward
 from miax.models.task import (
     ECONOMIC_HORIZONS,
     GRAPH_FOR_HORIZON,
@@ -35,6 +36,7 @@ __all__ = [
     "PRIMARY_HORIZON",
     "Batch",
     "FoldDataset",
+    "FoldSplit",
     "build_predictions",
     "decision_grid",
     "forward_target",
@@ -43,7 +45,9 @@ __all__ = [
     "load_predictions",
     "prediction_path",
     "save_predictions",
+    "split_fold",
     "target_frame",
     "to_wide",
     "validate_predictions",
+    "walk_forward",
 ]

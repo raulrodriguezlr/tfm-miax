@@ -17,6 +17,7 @@ from miax.features.factor_pca import PcaFactor
 from miax.features.panel_store import PANEL_DIR, cached_period_panels
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
+from miax.utils.folds import RESERVED_FROM
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
 from miax.viz.raw_correlation import _NUMBER_FORMAT, TABLES_DIR
@@ -29,9 +30,6 @@ FACTOR_MODELS: dict[str, Callable[[], FactorModel]] = {
     "mean": MeanFactor,
     "pca": PcaFactor,
 }
-
-# 2026 se reserva entero para la evaluacion final (D-37): elegir factor no puede verlo.
-RESERVED_FROM = pd.Timestamp("2026-01-01", tz="UTC")
 
 _METRIC_COLUMNS: tuple[str, ...] = (
     "n_symbols",
