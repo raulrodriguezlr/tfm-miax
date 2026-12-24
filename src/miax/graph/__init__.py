@@ -4,6 +4,8 @@ from miax.graph.adjacency import build_adjacency, lag_matrix
 from miax.graph.contract import (
     GRAPH_DIR,
     GRAPH_FORMAT_VERSION,
+    INTERVALS,
+    METHODS,
     FoldGraph,
     build_fold_graph,
     graph_path,
@@ -40,6 +42,8 @@ __all__ = [
     "DEFAULT_MIN_ABS_CORR",
     "GRAPH_DIR",
     "GRAPH_FORMAT_VERSION",
+    "INTERVALS",
+    "METHODS",
     "MISSING_FLAG",
     "FoldGraph",
     "LagSweep",
