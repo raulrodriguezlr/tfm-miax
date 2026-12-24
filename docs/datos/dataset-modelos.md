@@ -34,10 +34,10 @@ Vive en un solo método, `decision_mask`:
 
 | Parte | Horas que entran |
 |---|---|
-| `train` | Las que cumplen `t + H < inicio del test`: la respuesta termina antes de que empiece la prueba |
+| `train` | Las que cumplen `t + max(H, purga) < inicio del test`: la respuesta termina antes de que empiece la prueba (§6) |
 | `test` | Las mismas horas que exige el contrato de predicciones (`decision_grid`) |
 
-La última barra antes del corte no está en ninguna de las dos: su respuesta ya cae en el trimestre de prueba.
+La última hora antes del corte no está en ninguna de las dos: es la franja de purga.
 
 ## 3. Cómo se usa
 
@@ -70,9 +70,9 @@ table = build_predictions(y_pred, target, fold=dataset.fold, model="martingale",
 
 | Horizonte | Decisiones de train | Decisiones de test | Respuestas vacías (train / test) | Tamaño de `x` |
 |---|---|---|---|---|
-| 1 min | 527.039 | 129.599 | 3,6 % / 0,6 % | 410 MB |
-| 5 min | 105.407 | 25.919 | 3,9 % / 0,9 % | 82 MB |
-| 15 min | 35.135 | 8.639 | 4,0 % / 1,1 % | 27 MB |
+| 1 min | 526.980 | 129.599 | 3,6 % / 0,6 % | 410 MB |
+| 5 min | 105.396 | 25.919 | 3,9 % / 0,9 % | 82 MB |
+| 15 min | 35.132 | 8.639 | 4,0 % / 1,1 % | 27 MB |
 | 1 h | 8.783 | 2.159 | 4,1 % / 1,1 % | 7 MB |
 
 - Las horas y las respuestas del test son idénticas a las del contrato de predicciones en los cuatro horizontes.
@@ -124,7 +124,44 @@ Comprobado con los 12 trimestres reales, guardando la predicción «siempre 0» 
 - **2023 tiene más vacíos que el resto**: un 11 % en 2023T2 y un 18 % en 2023T3 a 5 minutos, frente a un 0,5 % a 6 % desde 2024. No es un fallo de descarga. En el verano de 2023 muchas monedas pequeñas pasaban minutos enteros sin una sola operación (CHZ, un 24 % de los minutos), y sin operaciones no hay retorno que predecir. Conviene recordarlo al comparar trimestres: en esos dos, la nota sale de menos monedas y más líquidas.
 - **Memoria:** cada trimestre usa entre 2 y 4 GB al cargar. Tres a la vez llegaron a agotar la memoria del equipo de prueba.
 
-## 6. Qué no hace
+## 6. La purga (MIAX-132)
 
-- **Purga**, la franja extra de seguridad antes del corte: MIAX-132.
+La respuesta de una muestra se conoce `H` después de decidir. A 5 minutos, la respuesta de la muestra de las 23:55 es lo que pasa hasta las 00:00, y con ese precio empieza ya el trimestre de prueba: el modelo habría visto un trozo del examen. La *purga* quita del entrenamiento las muestras pegadas al corte.
+
+```text
+           ajuste              purga      validación         purga        test
+  ├──────────────────────────┤ 1 hora ├────────────────────┤ 1 hora ├──────────────►
+                                      ▲                             ▲
+                             corte de validación             inicio del test
+```
+
+- **La franja es de 1 hora en los cuatro horizontes**, la del horizonte más largo. Así todos los modelos dejan de aprender en el mismo momento y ninguno juega con datos más recientes que otro.
+- Una muestra entra si `t + max(H, 1 hora)` es anterior al corte. Si alguien pone una purga menor que `H`, manda `H`: no se puede abrir la fuga por error.
+- Se aplica en los dos cortes, y la quita siempre el entrenamiento. **El test no pierde ninguna hora.**
+- La purga es un dato del propio `FoldDataset`, así que todas las funciones usan la misma.
+- `split_fold` termina llamando a `check_no_overlap`, que vuelve a medir las distancias por otro camino. Si alguien cambia el corte y lo estropea, salta en el momento.
+
+| Horizonte | Muestras que quita la purga por corte (además de las que ya quitaba `H`) |
+|---|---|
+| 1 min | 59 |
+| 5 min | 11 |
+| 15 min | 3 |
+| 1 h | 0 |
+
+**La prueba de fuga con datos reales.** Se cogen las velas de 10 monedas, se estropean al azar todos los precios y volúmenes de 2025T1 y se vuelve a construir el dataset. Si el entrenamiento viera algo del test, sus números cambiarían.
+
+| Horizonte | Muestras de ajuste y validación | Cambian | Muestras de test | Cambian |
+|---|---|---|---|---|
+| 1 min | 526.920 | **0** | 129.599 | 129.599 |
+| 5 min | 105.384 | **0** | 25.919 | 25.919 |
+| 15 min | 35.128 | **0** | 8.639 | 8.639 |
+| 1 h | 8.782 | **0** | 2.159 | 2.159 |
+
+De las muestras que quedan fuera del entrenamiento, en cada horizonte hay justo una cuya respuesta sí cambiaba: la última. Es la que habría sido una fuga.
+
+**Lo que la purga no arregla:** que el mercado de las 23:00 se parezca al de las 00:00 porque los movimientos se arrastran. Para eso está el embargo (MIAX-133).
+
+## 7. Qué no hace
+
+- **Embargo**, un hueco mayor si los movimientos se arrastran de un tramo a otro: MIAX-133.
 - **Tensores de torch y grafo:** los añade quien haga los modelos (MIAX-115 en adelante). Aquí todo es numpy.
