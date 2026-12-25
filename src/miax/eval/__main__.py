@@ -2,7 +2,7 @@
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
-`pcmci-vs-corr`, `liquidity-control` y `coin-influence`.
+`pcmci-vs-corr`, `pcmci-timing`, `liquidity-control` y `coin-influence`.
 """
 
 from __future__ import annotations
@@ -38,6 +38,11 @@ from miax.eval.liquidity_control import study_liquidity, write_liquidity_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
 from miax.eval.network_study import study_network, write_network_tables
+from miax.eval.pcmci_timing import (
+    HORIZON_CONFIGS,
+    study_pcmci_timing,
+    write_pcmci_timing_tables,
+)
 from miax.eval.pcmci_vs_corr import study_pcmci_vs_corr, write_pcmci_vs_corr_tables
 from miax.eval.prune_study import (
     CALIBRATION_TESTS,
@@ -331,6 +336,68 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     causal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    timing = subparsers.add_parser(
+        "pcmci-timing",
+        description="Tiempos de PCMCI por tamano de universo y que configuracion cabe (MIAX-084).",
+    )
+    timing.add_argument(
+        "--test",
+        default="2025-01-01",
+        help="Inicio del trimestre de prueba del fold, YYYY-MM-DD en UTC (por defecto 2025-01-01).",
+    )
+    timing.add_argument(
+        "--sizes",
+        nargs="+",
+        type=int,
+        default=[10, 20, 30, 0],
+        help="Numero de monedas; 0 es todas (por defecto 10 20 30 0).",
+    )
+    timing.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(HORIZON_CONFIGS),
+        help="Horizontes, 5m o 1m (por defecto los dos).",
+    )
+    timing.add_argument(
+        "--tau-maxs", nargs="+", type=int, default=[1, 5], help="Valores de tau_max (1 5)."
+    )
+    timing.add_argument(
+        "--row-shares",
+        nargs="+",
+        type=float,
+        default=[0.25, 1.0],
+        help="Partes finales del train que se miden, en (0, 1] (por defecto 0.25 1.0).",
+    )
+    timing.add_argument(
+        "--max-seconds",
+        type=float,
+        default=900.0,
+        help="Tiempo previsto a partir del cual un caso se estima (por defecto 900).",
+    )
+    timing.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Grupos en paralelo, un proceso por grupo (por defecto 1).",
+    )
+    timing.add_argument(
+        "--budget-hours",
+        type=float,
+        default=8.0,
+        help="Horas disponibles para todos los folds (por defecto 8).",
+    )
+    timing.add_argument(
+        "--folds-in-parallel",
+        type=int,
+        default=6,
+        help="Folds que se ejecutan a la vez (por defecto 6).",
+    )
+    timing.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    timing.add_argument(
         "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
     )
     liquid = subparsers.add_parser(
@@ -723,6 +790,52 @@ def _run_pcmci_vs_corr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_pcmci_timing(args: argparse.Namespace) -> int:
+    """Subcomando `pcmci-timing`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        fold_windows(pd.Timestamp(args.test, tz="UTC"))
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if any(h not in HORIZON_CONFIGS for h in args.horizons):
+        logger.error("--horizons admite %s", ", ".join(HORIZON_CONFIGS))
+        return 2
+    if any(n != 0 and n < 2 for n in args.sizes) or any(t < 1 for t in args.tau_maxs):
+        logger.error("--sizes admite 0 o enteros >= 2 y --tau-maxs enteros >= 1")
+        return 2
+    if any(not 0 < share <= 1 for share in args.row_shares):
+        logger.error("--row-shares debe estar en (0, 1]")
+        return 2
+    if not args.max_seconds > 0 or not args.budget_hours > 0:
+        logger.error("--max-seconds y --budget-hours deben ser > 0")
+        return 2
+    if args.jobs < 1 or args.folds_in_parallel < 1:
+        logger.error("--jobs y --folds-in-parallel deben ser >= 1")
+        return 2
+    try:
+        result = study_pcmci_timing(
+            args.test,
+            horizons=args.horizons,
+            tau_maxs=args.tau_maxs,
+            sizes=args.sizes,
+            row_shares=args.row_shares,
+            max_seconds=args.max_seconds,
+            jobs=args.jobs,
+            budget_hours=args.budget_hours,
+            folds_in_parallel=args.folds_in_parallel,
+            rebuild=args.rebuild,
+        )
+        write_pcmci_timing_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el banco de tiempos de PCMCI: %s", exc)
+        return 1
+    full = result.cases[result.cases["row_share"] == 1.0]
+    logger.info("Casos con el train entero:\n%s", full.to_string(index=False))
+    return 0
+
+
 def _run_liquidity_control(args: argparse.Namespace) -> int:
     """Subcomando `liquidity-control`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -830,6 +943,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-vs-residual": _run_raw_vs_residual,
     "network-metrics": _run_network_metrics,
     "pcmci-vs-corr": _run_pcmci_vs_corr,
+    "pcmci-timing": _run_pcmci_timing,
     "liquidity-control": _run_liquidity_control,
     "coin-influence": _run_coin_influence,
 }

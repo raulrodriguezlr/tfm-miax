@@ -583,6 +583,7 @@ def test_registry_has_all_subcommands() -> None:
         "raw-vs-residual",
         "network-metrics",
         "pcmci-vs-corr",
+        "pcmci-timing",
         "liquidity-control",
         "coin-influence",
     }
