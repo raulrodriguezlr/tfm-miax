@@ -26,7 +26,7 @@ edges = pcmci_edges(result, one_per_pair=True)
 
 ## 2. Cuánto tarda
 
-Portátil de Alonso, 2 hilos y **con otras mediciones a la vez**, así que son tiempos orientativos y más bien altos. La tabla sistemática es MIAX-084.
+Portátil de Alonso, 2 hilos y **con otras mediciones a la vez**, así que son tiempos orientativos y más bien altos. La tabla sistemática está en [pcmci-tiempos.md](pcmci-tiempos.md) (MIAX-084).
 
 | Datos | Monedas | Filas | `tau_max` | Tiempo |
 |---|---|---|---|---|
