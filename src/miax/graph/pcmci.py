@@ -38,6 +38,8 @@ class PcmciResult:
     dropped: tuple[str, ...]
     # Pares ordenados candidatos evaluados; `None` = PCMCI completo (MIAX-083).
     n_candidates: int | None = None
+    # Condicionantes de la fase PC1 por moneda, como `(moneda, retardo >= 1)` (MIAX-086).
+    parents: dict[str, tuple[tuple[str, int], ...]] | None = None
 
 
 def _is_int_at_least(value: object, minimum: int) -> bool:
@@ -262,6 +264,11 @@ def run_pcmci(
         val[:, :, 0] = np.nan
         p_value[:, :, 0] = np.nan
     _mask_untestable(val, p_value, data.symbols, testable=testable)
+    # tigramite da los padres como (indice, -retardo).
+    parents = {
+        data.symbols[j]: tuple((data.symbols[i], -int(neg_lag)) for i, neg_lag in chosen)
+        for j, chosen in pcmci.all_parents.items()
+    }
     log.info(
         "PCMCI: %d monedas, %d filas, tau_max=%d, pc_alpha=%g, vol_window=%s, %.1f s",
         len(data.symbols),
@@ -282,6 +289,7 @@ def run_pcmci(
         vol_window=vol_window,
         dropped=data.dropped,
         n_candidates=n_candidates,
+        parents=parents,
     )
 
 

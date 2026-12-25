@@ -205,7 +205,7 @@ def pair_table(
     return table[PAIR_TABLE_COLUMNS]
 
 
-def _share(part: float, total: float) -> float:
+def share(part: float, total: float) -> float:
     """Cociente; `NaN` si no hay base."""
     return float(part / total) if total > 0 else float("nan")
 
@@ -231,12 +231,12 @@ def compare_pairs(table: pd.DataFrame) -> dict[str, float]:
         n_drop=int(drop.sum()),
         n_new=int(new.sum()),
     )
-    out["survive_share"] = _share(survive.sum(), simple.sum())
-    out["drop_share"] = _share(drop.sum(), simple.sum())
-    out["new_share"] = _share(new.sum(), pcmci.sum())
-    out["weight_removed_share"] = _share(weight[drop].sum(), weight[simple].sum())
-    out["jaccard_perm_simple"] = _share((perm & simple).sum(), (perm | simple).sum())
-    out["jaccard_simple_pcmci"] = _share(survive.sum(), (simple | pcmci).sum())
+    out["survive_share"] = share(survive.sum(), simple.sum())
+    out["drop_share"] = share(drop.sum(), simple.sum())
+    out["new_share"] = share(new.sum(), pcmci.sum())
+    out["weight_removed_share"] = share(weight[drop].sum(), weight[simple].sum())
+    out["jaccard_perm_simple"] = share((perm & simple).sum(), (perm | simple).sum())
+    out["jaccard_simple_pcmci"] = share(survive.sum(), (simple | pcmci).sum())
     if survive.any():
         out["sign_agreement"] = float((np.sign(val[survive]) == np.sign(corr[survive])).mean())
         nonzero = survive & (weight > 0)

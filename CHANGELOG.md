@@ -72,6 +72,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - PCMCI con barras de 5 minutos: `horizon_residuals` da los residuos de un fold a 5 minutos con el factor ajustado solo en el entrenamiento, y con ellos un año de datos de todo el universo pasa a tardar entre 5 y 7 minutos por fold; `docs/datos/pcmci-5-minutos.md` recoge la configuración elegida, los tiempos y lo que se pierde (MIAX-082)
 - Banco de tiempos de PCMCI (`pcmci-timing`): mide cuánto tarda según el número de monedas, el tamaño de la vela y los retardos, y dice qué configuración termina los 12 trimestres en una noche; a 5 minutos cabe de sobra y a 1 minuto con 5 retardos no (MIAX-084)
 - Comparación de PCMCI con la correlación en los 12 trimestres: sobrevive una de cada tres relaciones, y se descubre que el precio a saltos de PEPE infla las de principios de 2024 (MIAX-085)
+- Reparto de las relaciones que PCMCI quita (`indirect-edges`): el 72 % cae porque PCMCI dispone de menos datos, y entre un 21 % y un 23 % porque las explican otras monedas (MIAX-086)
 - Poda calibrada para los grafos que usará el modelo: suelo de 0,010 en el de correlación y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
 
 ### Añadido · Épica 8 (GNN temporal)

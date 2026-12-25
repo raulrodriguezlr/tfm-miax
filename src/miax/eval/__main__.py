@@ -2,7 +2,7 @@
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
-`pcmci-vs-corr`, `pcmci-timing`, `liquidity-control` y `coin-influence`.
+`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control` y `coin-influence`.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from miax.eval.factor_sensitivity import (
     write_factor_sensitivity_tables,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
+from miax.eval.indirect_edges import study_indirect_edges, write_indirect_edges_tables
 from miax.eval.liquidity_control import study_liquidity, write_liquidity_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
@@ -336,6 +337,28 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     causal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    indirect = subparsers.add_parser(
+        "indirect-edges",
+        description="Cuantas aristas quita PCMCI por ser indirectas, por otras monedas (MIAX-086).",
+    )
+    indirect.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    indirect.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    indirect.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    indirect.add_argument(
         "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
     )
     timing = subparsers.add_parser(
@@ -790,6 +813,34 @@ def _run_pcmci_vs_corr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_indirect_edges(args: argparse.Namespace) -> int:
+    """Subcomando `indirect-edges`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_indirect_edges(args.tests, jobs=args.jobs, rebuild=args.rebuild)
+        write_indirect_edges_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de aristas indirectas: %s", exc)
+        return 1
+    logger.info("Resumen de aristas indirectas:\n%s", result.summary.to_string(index=False))
+    failed = result.folds.loc[result.folds["error"] != "", "fold"].tolist()
+    if failed:
+        logger.error("Folds sin reparto: %s", ", ".join(failed))
+        return 1
+    return 0
+
+
 def _run_pcmci_timing(args: argparse.Namespace) -> int:
     """Subcomando `pcmci-timing`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -943,6 +994,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-vs-residual": _run_raw_vs_residual,
     "network-metrics": _run_network_metrics,
     "pcmci-vs-corr": _run_pcmci_vs_corr,
+    "indirect-edges": _run_indirect_edges,
     "pcmci-timing": _run_pcmci_timing,
     "liquidity-control": _run_liquidity_control,
     "coin-influence": _run_coin_influence,
