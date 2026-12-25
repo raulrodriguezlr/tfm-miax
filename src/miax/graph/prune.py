@@ -14,6 +14,13 @@ log = get_logger(__name__)
 DEFAULT_MIN_ABS_CORR: float = 0.010
 DEFAULT_MAX_IN_DEGREE: int | None = 8
 
+# (suelo, maximo de entrantes) de los grafos de 12 meses de train, por metodo. Calibrados en
+# MIAX-235 con los trains de 2022 y la regla de D-58; el de PCMCI ya sale ralo y no se poda.
+TRAIN_PRUNING: dict[str, tuple[float, int | None]] = {
+    "lead_lag": (0.010, None),
+    "pcmci": (0.0, None),
+}
+
 _REQUIRED = ["source", "target", "weight"]
 
 

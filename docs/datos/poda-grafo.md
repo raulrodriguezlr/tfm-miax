@@ -72,11 +72,84 @@ Grafo sin podar: 39 monedas de mediana y 742,5 aristas, densidad mediana **0,50*
 
 - **El grafo deja de ser una malla:** la densidad baja de 0,45 a 0,19 de mediana y se mueve entre 0,14 y 0,21 en todos los folds. Es estable: lo fija sobre todo el máximo de entrantes.
 - **Ya no hay fragilidad en 2024.** Con la caché incompleta y el suelo 0,015, 2024T3 dejaba sin entrantes al 41 % de las monedas y aislaba al 24 %. Con la caché completa y el suelo 0,010, el peor fold (2024T3) deja el 89 % de las monedas con entrantes y aísla al 3 %. **El suelo frágil era, sobre todo, un efecto de la caché incompleta**; no hace falta un suelo relativo.
-- **2024T1 es raro sin podar:** densidad 0,88 (1234 aristas de 1406 pares). La poda lo deja en 0,21, como los demás, pero conviene mirarlo en 073 o en 137.
+- **2024T1 es raro sin podar:** densidad 0,88 (1234 aristas de 1406 pares). La poda lo deja en 0,21, como los demás, pero podar no quita las aristas falsas, solo limita cuántas quedan. La causa es PEPE dentro del factor (MIAX-237, [2024t1.md](2024t1.md)): sin ella son 326 aristas.
 - **No se reelige con estos datos:** los folds de evaluación solo describen.
 
 ## 5. Qué no responde
 
 - No mide qué monedas lideran ni la reciprocidad (073), ni fija el formato `B → C` (074).
-- Se calcula sobre el trimestre de test, como 056 y D-54. El grafo de verdad se construye con el train de cada fold (D-05, MIAX-137): con 12 meses hay más potencia y más aristas significativas, así que en 137 conviene **repetir esta descripción** sobre el train. Si allí el suelo sigue aislando nodos, una alternativa es un suelo **relativo** (por ejemplo, un cuantil de los pesos del fold) en lugar del absoluto, en un ticket aparte. Con la caché completa no hace falta (ver §4).
+- Se calcula sobre el trimestre de test, como 056 y D-54. El grafo de verdad se construye con el train de cada fold (D-05, MIAX-137), y tiene su propia calibración en §6.
 - La regla mira la estructura del grafo, no su utilidad para predecir: si el máximo de entrantes debe ser 5 u 8 para el modelo lo dirá la Épica 8.
+
+## 6. Poda de los grafos que usará el modelo (MIAX-235)
+
+### 6.1. Por qué hace falta otra calibración
+
+Los valores de §3 salen de grafos de **un trimestre** y de la correlación a 1 minuto. El modelo recibirá grafos estimados con los **12 meses de train**, y también con **PCMCI a 5 minutos** (D-72). Con cuatro veces más datos hay más aristas significativas y más débiles, y el peso de PCMCI es una correlación parcial, en otra escala. No hay motivo para que sirvan los mismos valores.
+
+- **Misma regla y mismos trimestres:** `choose_pruning` con densidad ≤ 0,20 y cobertura ≥ 90 %, sobre los folds de test de 2022. El grafo sale ahora del train de esos folds, que son los 12 meses anteriores a cada trimestre.
+- **Rejilla:** suelos 0; 0,005; 0,01; 0,015; 0,02; 0,03 y máximos 3, 5, 8 y sin límite.
+- **Caso añadido antes de ver los datos:** si ni el grafo sin podar llega al 90 % de cobertura, se exige no perder cobertura. No ha hecho falta usarlo.
+- **Sin fuga:** ni el factor, ni los p-valores, ni la elección ven el trimestre de test.
+
+```bash
+python -m miax.eval prune-study --window train --method lead_lag --jobs 3   # calibración, 2022
+python -m miax.eval prune-study --window train --method pcmci --jobs 3
+```
+
+Con `--tests` y otro `--prefix` se describen los 12 folds. Conviene no lanzar a la vez dos estudios que tengan que rehacer el mismo panel: escriben los mismos ficheros y uno falla.
+
+### 6.2. Valores elegidos con 2022
+
+Medianas de los cuatro trimestres:
+
+| Método | Suelo | Máx. entrantes | Aristas | Densidad | Con entrantes | Aislados |
+|---|---|---|---|---|---|---|
+| Correlación, 1 min | 0 | sin límite | 764,5 | 0,516 | 100 % | 0 % |
+| Correlación, 1 min | 0,005 | 5 | 193,5 | 0,131 | 100 % | 0 % |
+| Correlación, 1 min | 0,010 | 8 | 166 | 0,109 | 97 % | 0 % |
+| **Correlación, 1 min** | **0,010** | **sin límite** | **200,5** | **0,135** | **97 %** | **0 %** |
+| Correlación, 1 min | 0,015 | sin límite | 92 | 0,064 | 80 % | 9 % |
+| **PCMCI, 5 min** | **0** | **sin límite** | **125,5** | **0,082** | **92 %** | **1 %** |
+| PCMCI, 5 min | 0,010 | 8 | 123 | 0,081 | 91 % | 1 % |
+| PCMCI, 5 min | 0,015 | sin límite | 53,5 | 0,035 | 70 % | 18 % |
+
+- **Correlación: suelo 0,010 y sin máximo de entrantes.** El suelo es el mismo de D-58. Con un año de datos los pesos débiles se quedan más cerca de cero, así que el suelo ya deja un 13 % de densidad y el máximo sobra.
+- **PCMCI: sin poda.** Al descontar a los demás padres ya deja un grafo ralo (8 % de los pares). Podarlo solo quitaría cobertura.
+- Los valores están en `TRAIN_PRUNING` (`miax.graph`). Los valores por defecto de `prune_edges` **no cambian**: siguen siendo los de los grafos trimestrales.
+
+### 6.3. Los 12 folds (solo descripción)
+
+| Fold | Correlación: densidad sin podar | Correlación: densidad | Con entrantes | PCMCI: densidad | Con entrantes |
+|---|---|---|---|---|---|
+| 2023T1 | 0,595 | 0,176 | 95 % | 0,063 | 87 % |
+| 2023T2 | 0,615 | 0,161 | 89 % | 0,056 | 87 % |
+| 2023T3 | 0,608 | 0,163 | 95 % | 0,046 | 79 % |
+| 2023T4 | 0,657 | 0,217 | 100 % | 0,045 | 78 % |
+| 2024T1 | 0,899 | **0,737** | 100 % | 0,068 | 97 % |
+| 2024T2 | 0,951 | **0,819** | 100 % | 0,119 | 100 % |
+| 2024T3 | 0,842 | **0,629** | 100 % | 0,132 | 100 % |
+| 2024T4 | 0,776 | **0,453** | 100 % | 0,095 | 97 % |
+| 2025T1 | 0,654 | 0,174 | 100 % | 0,119 | 100 % |
+| 2025T2 | 0,548 | 0,123 | 95 % | 0,102 | 95 % |
+| 2025T3 | 0,579 | 0,129 | 87 % | 0,137 | 100 % |
+| 2025T4 | 0,664 | 0,204 | 95 % | 0,145 | 95 % |
+| **Mediana** | 0,656 | 0,190 | 97 % | 0,099 | 96 % |
+
+- **En ocho de los 12 folds la poda de la correlación funciona:** la densidad queda entre 0,12 y 0,22.
+- **En los cuatro de 2024 no:** queda entre 0,45 y 0,82, casi una malla. La causa es otra vez **PEPE** (D-76), porque los meses en que su precio iba a saltos caen dentro de esos trains. Al repetirlos con el universo sin PEPE:
+
+| Fold | Correlación, con PEPE | Correlación, sin PEPE | PCMCI, con PEPE | PCMCI, sin PEPE |
+|---|---|---|---|---|
+| 2024T1 | 1036 | 180 | 95 | 64 |
+| 2024T2 | 1091 | 150 | 159 | 93 |
+| 2024T3 | 838 | 103 | 176 | 116 |
+| 2024T4 | 604 | 89 | 127 | 100 |
+
+  Son aristas tras la poda elegida. PEPE solo puede tener 74 aristas propias como mucho (72 en los tres últimos), así que en la correlación la bajada está sobre todo **entre las demás monedas**. En PCMCI la bajada cabe entera en esas aristas propias, y con esta prueba no se puede separar una cosa de la otra.
+- **PCMCI aguanta mucho mejor** a PEPE: su densidad no pasa de 0,15 en ningún fold. Su punto débil es 2023, donde entre el 78 % y el 87 % de las monedas tienen algún entrante.
+- **2024T4 confirma el caso que se escapaba** en [2024t1.md](2024t1.md): su salto mediano en train es pequeño, pero los cinco meses malos bastan para llenar el grafo. Un límite medido sobre el train entero no lo detectaría; medido mes a mes, sí.
+
+### 6.4. Qué se hace con 2024
+
+No se añade un máximo de entrantes para tapar 2024: sería elegir mirando los folds de evaluación, y podar no quita las aristas falsas, solo limita cuántas quedan. El arreglo está en el factor y lo decide el equipo en la **MIAX-246**. Si se decidiera no tocar el factor, el máximo de 8 dejaría esos cuatro folds en torno a 0,21 de densidad, y habría que añadirlo como decisión explícita.

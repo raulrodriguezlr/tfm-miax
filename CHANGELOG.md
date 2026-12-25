@@ -15,13 +15,26 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Épica 10 (test económico)
+- Conversión de las predicciones en pesos de cartera, comprando y vendiendo la misma cantidad según el orden de las monedas en cada hora (MIAX-143)
+
+### Añadido · Épica 9 (validación sin fuga)
+- Recorrido por los 12 trimestres de prueba con ajuste, validación y test separados en el tiempo, y 2026 protegido para que nadie lo use sin querer (MIAX-131)
+- Purga de una hora entre ajuste, validación y test, con una comprobación automática en cada reparto y una prueba de fuga con precios reales estropeados (MIAX-132)
+
+### Añadido · Épica 7 (baselines predictivos)
+- Definición de la tarea común a todos los modelos: qué se predice, a qué horizontes, con qué grafo y en qué formato se entregan las predicciones (MIAX-101)
+- Dataset y cargador comunes a todos los modelos: mismas entradas, misma respuesta y un único corte entre entrenamiento y prueba (MIAX-109)
+
 ### Corregido · Épica 1 (ingesta)
 - La caché de velas cubre el año de entrenamiento de cada fold: `sync` baja por defecto 373 días antes del primer periodo de cada moneda (antes 7), y `load_fold` avisa cuando descarta una moneda que ya cotizaba porque falta su historia en la caché, en vez de quitarla en silencio. Hay que volver a sincronizar la caché (MIAX-230)
 
 ### Corregido · Épica 4 (grafo de lead-lag)
 - Repetidos con la caché completa los estudios de lead-lag: el suelo de peso por defecto de la poda (`prune_edges`) pasa de 0,015 a 0,010, el que elige la misma regla sobre 2022, y deja de aislar monedas en 2024; el placebo queda calibrado también en LUNA; la señal idiosincrática y la insensibilidad al factor se confirman (MIAX-231)
+- El fichero que pasa el grafo de un fold al modelo guarda con qué método y a qué intervalo se estimó, y dos grafos del mismo fold ya no se borran uno a otro; el retardo se puede leer en minutos (MIAX-234)
 
 ### Añadido · Épica 11 (visualización)
+- Diseño de la web de la defensa en `docs/diseno/ui.md`: una historia de nueve escenas que avanza con el scroll, con el grafo en 3D y vídeos ligados al recorrido, y un laboratorio para explorar los resultados. Se corrigen las dependencias del backlog y se crean los tickets que faltaban (MIAX-233)
 - Visor 3D interactivo del grafo de lead-lag de un trimestre (`python -m miax.viz graph-3d`): las monedas flotan en 3D y al pulsar una se iluminan a quién adelanta y a quién sigue, con un panel de pesos, filtros de fuerza y categoría y giro automático. Se genera con la caché de cada uno en la carpeta nueva `visualizacion/`, donde solo se versiona la plantilla (MIAX-232)
 
 ### Añadido · Memoria
@@ -46,6 +59,8 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Figura de memoria del grafo de lead-lag (`lead-lag-graph` en `python -m miax.viz`): en un trimestre (por defecto 2025T1) dibuja el grafo podado en círculo, con el tamaño de cada moneda según cuánto adelanta a las demás y flechas de quien adelanta a quien sigue, su matriz de adyacencia con signo y, para los 12 folds, el puesto de las monedas que alguna vez lideran, donde se ve que el liderazgo rota. La categoría de cada moneda del fold pasa a `fold_categories` sin cambiar el visor 3D (MIAX-076)
 - Contrato de la interfaz `B → C` (`FoldGraph` en `miax.graph.contract`): el grafo de cada fold como tres matrices N×N (peso `|corr|`, correlación con signo y retardo, fila = quien adelanta) más cómo y con qué datos se estimó, comprobado por `validate_fold_graph`, que exige que el grafo se estime solo con datos anteriores al test. Se guarda en un `.npz` por fold sin pickle y con escritura atómica (`save_fold_graph`, `load_fold_graph`), y el documento `docs/datos/contrato-b-c.md` dice qué puede dar por hecho el área C (MIAX-074)
 - Tests de recuperación del lead-lag de extremo a extremo: el pipeline real (p-valores, FDR y aristas) recupera retardo y signo exactos de un enlace inyectado y no da aristas con ruido puro (gaussiano, colas pesadas, AR(1) y volatilidad común realista), con propiedades de escala, signo, inversión temporal y datos faltantes, y la limitación del enlace indirecto documentada. Con volatilidad común muy violenta el escalado por volatilidad no basta (límite conocido, marcado `xfail` hasta un ticket propio) (MIAX-075)
+- Control de liquidez: las flechas del grafo no van de las monedas más negociadas a las menos negociadas, así que el volumen no explica quién adelanta a quién (MIAX-217)
+- Explicación de 2024T1: el exceso de relaciones de ese trimestre lo causa PEPE, cuyo precio se movía a saltos de casi el 1 % y ensuciaba el factor de mercado (MIAX-237)
 
 ### Añadido · Épica 5 (descubrimiento causal)
 - Entorno de descubrimiento causal: `tigramite` 5.2.10.1 (con `joblib`, que necesita y no declara) fijado en `requirements.txt` y comprobado con las versiones de numpy, pandas y scipy del proyecto; un test verifica la versión y que PCMCI con `ParCorr` recupera un enlace inyectado y no encuentra nada en ruido blanco (MIAX-077)
@@ -55,6 +70,8 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Lista de aristas causales de PCMCI (`pcmci_edges`): qué moneda adelanta a cuál, a cuántos minutos, con qué fuerza y signo, a partir de los contrastes que pasan la FDR; guarda todos los retardos significativos o, si se pide, solo el más fuerte de cada par, que es lo que usa el grafo (MIAX-081)
 - PCMCI restringido a los pares candidatos de la línea base (`run_pcmci(candidates=...)`, `candidate_links`): solo contrasta los pares que la Épica 4 marcó como plausibles más los autorretardos, con todos los retardos de cada par; el resto queda con p=1 para que la corrección FDR use la familia completa y los q-valores sean comparables con los del PCMCI completo (MIAX-083)
 - PCMCI con barras de 5 minutos: `horizon_residuals` da los residuos de un fold a 5 minutos con el factor ajustado solo en el entrenamiento, y con ellos un año de datos de todo el universo pasa a tardar entre 5 y 7 minutos por fold; `docs/datos/pcmci-5-minutos.md` recoge la configuración elegida, los tiempos y lo que se pierde (MIAX-082)
+- Comparación de PCMCI con la correlación en los 12 trimestres: sobrevive una de cada tres relaciones, y se descubre que el precio a saltos de PEPE infla las de principios de 2024 (MIAX-085)
+- Poda calibrada para los grafos que usará el modelo: suelo de 0,010 en el de correlación y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
 
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)

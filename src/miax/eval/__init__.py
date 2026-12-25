@@ -24,10 +24,12 @@ from miax.eval.idiosyncratic_signal import (
     study_signal,
     write_signal_tables,
 )
+from miax.eval.weights import SCHEMES, signal_to_weights
 from miax.graph.lead_lag import lagged_cross_correlation
 
 __all__ = [
     "FACTOR_MAKERS",
+    "SCHEMES",
     "FoldData",
     "ResidualFit",
     "SignalResult",
@@ -45,6 +47,7 @@ __all__ = [
     "residual_diagnostics",
     "rolling_residuals",
     "signal_statistics",
+    "signal_to_weights",
     "study_signal",
     "write_signal_tables",
     "write_tables",

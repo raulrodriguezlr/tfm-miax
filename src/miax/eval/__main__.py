@@ -1,12 +1,14 @@
 """CLI de la evaluacion: un subcomando por estudio.
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
-`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual` y `network-metrics`.
+`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
+`pcmci-vs-corr`, `liquidity-control` y `coin-influence`.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Callable
 
@@ -19,6 +21,12 @@ from miax.eval.beta_study import (
     fold_windows,
     write_tables,
 )
+from miax.eval.coin_influence import (
+    study_coin_influence,
+    study_monthly_influence,
+    write_coin_influence_tables,
+    write_monthly_influence_table,
+)
 from miax.eval.epps_control import study_epps, write_epps_tables
 from miax.eval.factor_sensitivity import (
     SENSITIVITY_MAKERS,
@@ -26,13 +34,18 @@ from miax.eval.factor_sensitivity import (
     write_factor_sensitivity_tables,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
+from miax.eval.liquidity_control import study_liquidity, write_liquidity_tables
 from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
 from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
 from miax.eval.network_study import study_network, write_network_tables
+from miax.eval.pcmci_vs_corr import study_pcmci_vs_corr, write_pcmci_vs_corr_tables
 from miax.eval.prune_study import (
     CALIBRATION_TESTS,
     DEFAULT_MAX_DENSITY,
+    DEFAULT_MAX_IN_DEGREES,
     DEFAULT_MIN_IN_COVERAGE,
+    METHODS,
+    WINDOWS,
     choose_pruning,
     study_pruning,
     summarize_pruning,
@@ -48,6 +61,11 @@ logger = get_logger(__name__)
 
 DEFAULT_WINDOWS = (30, 90)
 DEFAULT_HORIZONS = ("1m", "5m", "15m")
+
+
+def _max_in_degree(text: str) -> int | None:
+    """Entero de `--max-in-degrees`, o `None` si es la palabra `none`."""
+    return None if text == "none" else int(text)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -143,7 +161,50 @@ def _build_parser() -> argparse.ArgumentParser:
         default=list(CALIBRATION_TESTS),
         help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2022T1 a 2022T4).",
     )
-    prune.add_argument("--prefix", default="calibration", help="Prefijo de las tablas de salida.")
+    prune.add_argument(
+        "--prefix",
+        default="calibration",
+        help=(
+            "Prefijo de las tablas de salida; fuera de lead_lag sobre test se le anade "
+            "_<window>_<method>."
+        ),
+    )
+    prune.add_argument(
+        "--method",
+        default="lead_lag",
+        choices=list(METHODS),
+        help="Metodo del grafo (por defecto lead_lag); pcmci exige --window train.",
+    )
+    prune.add_argument(
+        "--window",
+        default="test",
+        choices=list(WINDOWS),
+        help="Periodo con el que se estima el grafo (por defecto test).",
+    )
+    prune.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor de lead_lag (por defecto 199).",
+    )
+    prune.add_argument(
+        "--floors",
+        nargs="+",
+        type=float,
+        help="Suelos de peso >= 0 (por defecto, la rejilla de la ventana).",
+    )
+    prune.add_argument(
+        "--max-in-degrees",
+        nargs="+",
+        type=_max_in_degree,
+        help="Maximos de entrantes >= 1, o none para sin maximo (por defecto 3 5 8 none).",
+    )
+    prune.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
     prune.add_argument(
         "--max-density",
         type=float,
@@ -250,6 +311,98 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     net.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    causal = subparsers.add_parser(
+        "pcmci-vs-corr",
+        description="PCMCI frente a correlacion cruzada a 5 min: que quita el filtro causal.",
+    )
+    causal.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    causal.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    causal.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    causal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    liquid = subparsers.add_parser(
+        "liquidity-control",
+        description="Cuanto del lead-lag es solo el liquido adelantando al iliquido (MIAX-217).",
+    )
+    liquid.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    liquid.add_argument(
+        "--exclude",
+        nargs="+",
+        default=[],
+        help=(
+            "Monedas fuera del factor y del grafo, p. ej. PEPEUSDT. Usar otra --out-dir para no "
+            "pisar las tablas con todas las monedas."
+        ),
+    )
+    liquid.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    liquid.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    liquid.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    influence = subparsers.add_parser(
+        "coin-influence",
+        description="Cuantas aristas entre las demas monedas caen al quitar cada una (MIAX-237).",
+    )
+    influence.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    influence.add_argument(
+        "--symbols",
+        nargs="+",
+        default=None,
+        help="Monedas a quitar una a una (por defecto, todas las de cada fold).",
+    )
+    influence.add_argument(
+        "--by-month",
+        action="store_true",
+        help="Un grafo por mes del test; exige un solo --tests y --symbols.",
+    )
+    influence.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor (por defecto 199).",
+    )
+    influence.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Grafos en paralelo, un proceso por grafo (por defecto 1).",
+    )
+    influence.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    influence.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
     return parser
 
 
@@ -392,10 +545,33 @@ def _run_prune_study(args: argparse.Namespace) -> int:
     if not args.prefix or any(c in args.prefix for c in "/\\"):
         logger.error("--prefix debe ser un nombre sin separadores de ruta")
         return 2
+    if args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.method == "pcmci" and args.window != "train":
+        logger.error("--method pcmci exige --window train")
+        return 2
+    if any(not (math.isfinite(f) and f >= 0) for f in args.floors or []) or any(
+        k is not None and k < 1 for k in args.max_in_degrees or []
+    ):
+        logger.error("--floors debe ser >= 0 y --max-in-degrees enteros >= 1 o none")
+        return 2
+    prefix = args.prefix
+    if (args.method, args.window) != ("lead_lag", "test"):
+        prefix = f"{prefix}_{args.window}_{args.method}"  # no pisa las tablas de 068
     try:
-        folds = study_pruning(args.tests, rebuild=args.rebuild)
+        folds = study_pruning(
+            args.tests,
+            method=args.method,
+            window=args.window,
+            jobs=args.jobs,
+            n_shifts=args.n_shifts,
+            floors=args.floors,
+            max_in_degrees=args.max_in_degrees or DEFAULT_MAX_IN_DEGREES,
+            rebuild=args.rebuild,
+        )
         summary = summarize_pruning(folds)
-        write_pruning_tables(folds, summary, prefix=args.prefix)
+        write_pruning_tables(folds, summary, prefix=prefix)
     except (ValueError, RuntimeError, OSError, ConfigError) as exc:
         logger.error("Fallo el estudio de poda: %s", exc)
         return 1
@@ -523,6 +699,89 @@ def _run_network_metrics(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_pcmci_vs_corr(args: argparse.Namespace) -> int:
+    """Subcomando `pcmci-vs-corr`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_pcmci_vs_corr(args.tests, jobs=args.jobs, rebuild=args.rebuild)
+        write_pcmci_vs_corr_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la comparacion de PCMCI y correlacion: %s", exc)
+        return 1
+    logger.info("Resumen PCMCI frente a correlacion:\n%s", result.summary.to_string(index=False))
+    return 0
+
+
+def _run_liquidity_control(args: argparse.Namespace) -> int:
+    """Subcomando `liquidity-control`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_liquidity(
+            args.tests, exclude=args.exclude, jobs=args.jobs, rebuild=args.rebuild
+        )
+        write_liquidity_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el control de liquidez: %s", exc)
+        return 1
+    logger.info("Decision del control de liquidez:\n%s", result.decision.to_string(index=False))
+    return 0
+
+
+def _run_coin_influence(args: argparse.Namespace) -> int:
+    """Subcomando `coin-influence`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta trimestres, --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.by_month and (len(args.tests) != 1 or not args.symbols):
+        logger.error("--by-month exige un solo trimestre en --tests y --symbols")
+        return 2
+    options = {"jobs": args.jobs, "n_shifts": args.n_shifts, "rebuild": args.rebuild}
+    try:
+        if args.by_month:
+            months = study_monthly_influence(args.tests[0], args.symbols, **options)
+            write_monthly_influence_table(months, out_dir=args.out_dir)
+            logger.info("Influencia por mes:\n%s", months.to_string(index=False))
+            return 0
+        result = study_coin_influence(args.tests, symbols=args.symbols, **options)
+        write_coin_influence_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de influencia por moneda: %s", exc)
+        return 1
+    logger.info("Influencia por fold:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
 def _run_market_lag(args: argparse.Namespace) -> int:
     """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
     try:
@@ -570,6 +829,9 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-graph": _run_raw_graph,
     "raw-vs-residual": _run_raw_vs_residual,
     "network-metrics": _run_network_metrics,
+    "pcmci-vs-corr": _run_pcmci_vs_corr,
+    "liquidity-control": _run_liquidity_control,
+    "coin-influence": _run_coin_influence,
 }
 
 

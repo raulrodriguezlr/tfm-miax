@@ -70,7 +70,7 @@ Puesto de BTC por trimestre: 17, 10, 9, 10, 6, 10, 4, 9, 15, 9, 3 y 15. Puesto d
 - **BTC no lidera el grafo residualizado:** solo entra 2 veces en el top 5, con un puesto mediano de 9,5, el mismo que mide la 072 por su lado. En crudo, según la 072, BTC solo lidera en 2023T1 y está entre los 5 primeros hasta 2023T3: lo que BTC aporta es sobre todo el factor común, y al quitarlo no queda un BTC que adelante a todos.
 - **Pocas relaciones son de ida y vuelta:** la reciprocidad global va de 0,23 a 0,34 (mediana por moneda 0,25). Tres de cada cuatro aristas van en un solo sentido, así que el grafo tiene dirección.
 - **El liderazgo está concentrado pero no en una sola moneda:** Gini de 0,39 a 0,61 y el líder se lleva entre el 7 % y el 25 % de la fuerza de salida.
-- **2024T1 es otra vez la excepción:** el Gini más alto (0,61) y PEPE con el 25 % de toda la fuerza de salida. Es el trimestre que la 070 marcó con un 61 a 73 % de aristas compatibles con efecto Epps, así que parte de ese liderazgo puede ser precio rancio de los seguidores.
+- **2024T1 es otra vez la excepción:** el Gini más alto (0,61) y PEPE con el 25 % de toda la fuerza de salida. Es el trimestre que la 070 marcó con un 61 a 73 % de aristas compatibles con efecto Epps, así que parte de ese liderazgo puede ser precio rancio de los seguidores. **Aclarado en MIAX-237:** es el rebote de precio de PEPE, que entra en el factor y se copia a las demás; no debe contarse como lead-lag. Ver [2024t1.md](2024t1.md).
 - **Las tres medidas de liderazgo cuentan lo mismo:** la correlación de Spearman entre fuerza de salida e influencia es 0,89, y con la fuerza neta 0,74 y 0,76. La fuerza de salida basta para ordenar; la influencia añade poco.
 
 ## 5. Qué no responde

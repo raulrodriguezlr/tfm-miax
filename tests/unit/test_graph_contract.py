@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import gc
 import json
+import logging
 import tempfile
 from pathlib import Path
 
@@ -25,7 +27,8 @@ from miax.graph import contract as contract_module
 DOC = Path(__file__).resolve().parents[2] / "docs" / "datos" / "contrato-b-c.md"
 TEST_START = pd.Timestamp("2025-01-01", tz="UTC")
 EST_START = pd.Timestamp("2024-01-01", tz="UTC")
-PARAMS = {"alpha": 0.05, "max_lag": 5, "engine": "pooled"}
+PARAMS = {"alpha": 0.05, "max_lag": 5, "pvalue_method": "pooled", "engine": "fft"}
+KEY = {"method": "lead_lag", "interval": "1m", "factor": "mean"}
 
 
 def _edges(rows: list[tuple[str, str, int, float]]) -> pd.DataFrame:
@@ -55,7 +58,7 @@ def _graph(
         "test_start": TEST_START,
         "estimation_start": EST_START,
         "estimation_end": TEST_START,
-        "factor": "mean",
+        **KEY,
         "params": PARAMS,
     }
     base.update(kwargs)
@@ -73,6 +76,8 @@ def _manual(**changes: object) -> FoldGraph:
         estimation_start=EST_START,
         estimation_end=TEST_START,
         factor="mean",
+        method="lead_lag",
+        interval="1m",
         params=dict(PARAMS),
     )
     return dataclasses.replace(graph, **changes)
@@ -92,7 +97,9 @@ def test_round_trip_is_exact(tmp_path: Path) -> None:
     assert loaded.estimation_end == graph.estimation_end
     assert loaded.factor == "mean"
     assert loaded.params == PARAMS
-    assert path == graph_path(TEST_START, cache_dir=tmp_path)
+    assert (loaded.method, loaded.interval) == ("lead_lag", "1m")
+    assert path == graph_path(TEST_START, **KEY, cache_dir=tmp_path)
+    assert path.parent == tmp_path / "lead_lag-1m-mean"
     assert path.name == "fold-2025-01-01.npz"
 
 
@@ -158,6 +165,21 @@ def test_symbols_keep_non_alphabetical_order(tmp_path: Path) -> None:
         ({"estimation_start": TEST_START}, "estimation_start debe ser anterior"),
         ({"test_start": pd.Timestamp("2025-01-01")}, "zona UTC"),
         ({"factor": ""}, "factor"),
+        ({"factor": "../mean"}, "factor"),
+        ({"factor": "BTCUSDT"}, "factor"),
+        ({"method": "granger"}, "method"),
+        ({"method": ""}, "method"),
+        ({"interval": "1M"}, "interval"),
+        ({"interval": "30s"}, "interval"),
+        ({"interval": "90s"}, "interval"),
+        ({"interval": "0m"}, "interval"),
+        ({"interval": "5m\n"}, "interval"),
+        ({"interval": 5}, "interval"),
+        ({"interval": "60s"}, "interval"),
+        ({"interval": "01m"}, "interval"),
+        ({"interval": "60m"}, "interval"),
+        ({"interval": "xyz"}, "interval"),
+        ({"interval": "9" * 30 + "m"}, "interval"),
         ({"symbols": ("A", 1)}, "solo textos"),
         ({"params": {"max_lag": "5"}}, "debe ser numerico"),
     ],
@@ -336,7 +358,7 @@ def test_write_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     with pytest.raises(RuntimeError):
         save_fold_graph(other, cache_dir=tmp_path)
     assert path.read_bytes() == before
-    assert list(tmp_path.glob("*.tmp")) == []
+    assert list(tmp_path.rglob("*.tmp")) == []
     monkeypatch.undo()
 
     def partial(handle: object, **arrays: object) -> None:
@@ -347,8 +369,7 @@ def test_write_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(contract_module.np, "savez_compressed", partial)
     with pytest.raises(RuntimeError):
         save_fold_graph(graph, cache_dir=fresh)
-    assert list(fresh.glob("*")) == []
-    assert list(fresh.rglob("*.tmp")) == []
+    assert [item for item in fresh.rglob("*") if item.is_file()] == []
 
 
 def test_doc_matches_code() -> None:
@@ -371,3 +392,143 @@ def _saved_meta() -> np.ndarray:
         path = save_fold_graph(_graph(), cache_dir=tmp)
         with np.load(path, allow_pickle=False) as data:
             return data["meta"]
+
+
+def test_methods_of_same_fold_coexist(tmp_path: Path) -> None:
+    """Dos grafos del mismo fold van a ficheros distintos y se distinguen al cargar."""
+    corr_path = save_fold_graph(_graph(), cache_dir=tmp_path)
+    pcmci_path = save_fold_graph(_graph(method="pcmci", interval="5m"), cache_dir=tmp_path)
+    assert corr_path != pcmci_path
+    assert corr_path.name == pcmci_path.name == "fold-2025-01-01.npz"
+    first, second = load_fold_graph(corr_path), load_fold_graph(pcmci_path)
+    assert (first.method, first.interval) == ("lead_lag", "1m")
+    assert (second.method, second.interval) == ("pcmci", "5m")
+
+
+@pytest.mark.parametrize("missing", ["method", "interval"])
+def test_method_and_interval_are_mandatory(missing: str) -> None:
+    """Sin `method` o sin `interval` no se construye el grafo."""
+    kwargs: dict[str, object] = {
+        "test_start": TEST_START,
+        "estimation_start": EST_START,
+        "estimation_end": TEST_START,
+        **KEY,
+    }
+    del kwargs[missing]
+    with pytest.raises(TypeError, match=missing):
+        build_fold_graph(_edges([("A", "B", 1, 0.2)]), ("A", "B"), **kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("interval", "minutes"), [("1m", 1), ("5m", 5), ("15m", 15), ("1h", 60)])
+def test_lag_minutes(interval: str, minutes: int) -> None:
+    """`lag_minutes` es el retardo por los minutos del intervalo, en int64."""
+    graph = _graph(interval=interval)
+    assert graph.lag_minutes.dtype == np.int64
+    assert np.array_equal(graph.lag_minutes, graph.lag * minutes)
+
+
+def test_load_rejects_version_1(tmp_path: Path) -> None:
+    """Un fichero de la version 1 se rechaza."""
+    path = save_fold_graph(_graph(), cache_dir=tmp_path)
+    _rewrite(path, meta_changes={"format_version": 1})
+    with pytest.raises(ValueError, match="version de formato distinta de 2"):
+        load_fold_graph(path)
+
+
+def test_no_warning_when_rerun_is_identical(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Reejecutar igual no avisa, aunque los `params` lleven tuplas, numpy u otro orden."""
+    params = {**PARAMS, "alpha": np.float64(0.05), "max_lag": np.int64(5), "grid": (1, 2)}
+    with caplog.at_level(logging.WARNING):
+        save_fold_graph(_graph(params=params), cache_dir=tmp_path)
+        save_fold_graph(_graph(params=dict(reversed(params.items()))), cache_dir=tmp_path)
+    assert "se sustituye" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("field", "changes"),
+    [
+        ("symbols", {"symbols": ("A", "B", "C")}),
+        ("estimation_start", {"estimation_start": EST_START + pd.Timedelta(days=1)}),
+        ("estimation_end", {"estimation_end": TEST_START - pd.Timedelta(days=1)}),
+        ("params", {"params": {**PARAMS, "alpha": 0.01}}),
+    ],
+)
+def test_warns_which_field_changes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, field: str, changes: dict[str, object]
+) -> None:
+    """Al sustituir un grafo distinto se avisa con el nombre del campo que cambia."""
+    save_fold_graph(_graph(), cache_dir=tmp_path)
+    with caplog.at_level(logging.WARNING):
+        save_fold_graph(_graph(**changes), cache_dir=tmp_path)
+    warned = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert [message.split("cambian: ")[1] for message in warned] == [field]
+
+
+# Posicion de cada campo en la cabecera local y en la del directorio central del zip.
+@pytest.mark.parametrize(
+    ("local", "central", "value"),
+    [(8, 10, 99), (6, 8, 1)],
+    ids=["compresion_desconocida", "flag_de_cifrado"],
+)
+def test_damaged_zip_header_is_rejected_and_replaceable(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, local: int, central: int, value: int
+) -> None:
+    """Un zip con compresion o cifrado falsos da ValueError y se puede sustituir."""
+    path = save_fold_graph(_graph(), cache_dir=tmp_path)
+    content = bytearray(path.read_bytes())
+    for offset in (local, content.index(b"PK\x01\x02") + central):
+        content[offset] = value
+    path.write_bytes(bytes(content))
+    with pytest.raises(ValueError, match="corrupto"):
+        load_fold_graph(path)
+    with caplog.at_level(logging.WARNING):
+        save_fold_graph(_graph(), cache_dir=tmp_path)
+    assert "ilegible" in caplog.text
+    assert load_fold_graph(path).n_edges == 3
+
+
+def test_unreadable_file_is_replaced_with_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Un fichero ilegible en la ruta se sustituye y se avisa."""
+    path = graph_path(TEST_START, **KEY, cache_dir=tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"no soy un zip")
+    with caplog.at_level(logging.WARNING):
+        assert save_fold_graph(_graph(), cache_dir=tmp_path) == path
+    assert "ilegible" in caplog.text
+    assert load_fold_graph(path).n_edges == 3
+
+
+@pytest.mark.parametrize("name", ["method", "interval", "factor"])
+@pytest.mark.parametrize("value", ["../x", "a/b", "a\\b", "..", ""])
+def test_graph_path_rejects_unsafe_names(name: str, value: str) -> None:
+    """Ninguna parte del nombre de carpeta puede salirse de `cache_dir`."""
+    with pytest.raises(ValueError, match=name):
+        graph_path(TEST_START, **{**KEY, name: value})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("interval", v) for v in ("60s", "01m", "60m", "xyz", "9" * 30 + "m")]
+    + [("method", "granger")],
+)
+def test_graph_path_uses_validator_rules(name: str, value: str) -> None:
+    """`graph_path` rechaza lo mismo que el validador."""
+    with pytest.raises(ValueError, match=name):
+        graph_path(TEST_START, **{**KEY, name: value})
+
+
+@pytest.mark.filterwarnings("error::ResourceWarning")
+@pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+def test_corrupt_file_is_not_left_open(tmp_path: Path) -> None:
+    """Tras fallar la carga, el fichero corrupto se puede borrar."""
+    path = save_fold_graph(_graph(), cache_dir=tmp_path)
+    for content in (path.read_bytes()[:40], b"no soy un zip"):
+        path.write_bytes(content)
+        with pytest.raises(ValueError):
+            load_fold_graph(path)
+        gc.collect()
+        path.unlink()
