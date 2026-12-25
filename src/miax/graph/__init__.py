@@ -26,7 +26,7 @@ from miax.graph.lead_lag import (
     scale_by_past_volatility,
     select_peak_lags,
 )
-from miax.graph.pcmci import PcmciResult, pcmci_edges, pcmci_qvalues, run_pcmci
+from miax.graph.pcmci import PcmciResult, candidate_links, pcmci_edges, pcmci_qvalues, run_pcmci
 from miax.graph.prune import (
     DEFAULT_MAX_IN_DEGREE,
     DEFAULT_MIN_ABS_CORR,
@@ -61,6 +61,7 @@ __all__ = [
     "build_adjacency",
     "build_edges",
     "build_fold_graph",
+    "candidate_links",
     "compare_pvalue_methods",
     "correlation_from_sums",
     "cross_correlation",

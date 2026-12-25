@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from numbers import Integral, Real
 
@@ -35,6 +36,8 @@ class PcmciResult:
     pc_alpha: float
     vol_window: int | None
     dropped: tuple[str, ...]
+    # Pares ordenados candidatos evaluados; `None` = PCMCI completo (MIAX-083).
+    n_candidates: int | None = None
 
 
 def _is_int_at_least(value: object, minimum: int) -> bool:
@@ -74,12 +77,21 @@ def _check_common_rows(
 
 
 def _mask_untestable(
-    val: np.ndarray, p_value: np.ndarray, symbols: tuple[str, ...], max_shown: int = 5
+    val: np.ndarray,
+    p_value: np.ndarray,
+    symbols: tuple[str, ...],
+    max_shown: int = 5,
+    testable: np.ndarray | None = None,
 ) -> None:
-    """Pone `NaN` (en el sitio) en los contrastes que tigramite no hizo y avisa."""
+    """Pone `NaN` (en el sitio) en los contrastes que tigramite no hizo y avisa.
+
+    Con `testable` (modo restringido) solo mira esos contrastes; el resto no se pidio.
+    """
     # tigramite deja `val=0, p=1` o `NaN` segun la constante sea 0 o no.
     untested = ((val == 0) & (p_value == 1)) | np.isnan(p_value)
     untested[:, :, 0] = False
+    if testable is not None:
+        untested &= testable
     if not untested.any():
         return
     # NaN y no p=1: asi no cuentan en la `m` de BH (D-02, MIAX-080).
@@ -96,6 +108,61 @@ def _mask_untestable(
     )
 
 
+def _candidate_pairs(candidates: pd.DataFrame, known: set[str]) -> list[tuple[str, str]]:
+    """Valida columnas, vacio y simbolos desconocidos de `candidates` y devuelve sus pares."""
+    for column in ("source", "target"):
+        if column not in candidates.columns:
+            raise ValueError(f"candidates necesita la columna {column!r}")
+    if candidates.empty:
+        raise ValueError("candidates esta vacio: no hay ningun par que contrastar")
+    pairs = [(str(a), str(b)) for a, b in zip(candidates["source"], candidates["target"])]
+    unknown = sorted({s for pair in pairs for s in pair if s not in known})
+    if unknown:
+        raise ValueError(f"candidates tiene simbolos que no estan en los residuos: {unknown}")
+    return pairs
+
+
+def candidate_links(
+    candidates: pd.DataFrame,
+    symbols: Iterable[str],
+    tau_max: int,
+    *,
+    known: Iterable[str] | None = None,
+) -> dict[int, dict[tuple[int, int], str]]:
+    """Construye el `link_assumptions` de tigramite: autorretardos y candidatos `source -> target`.
+
+    Cada candidato lleva los retardos `1..tau_max` con tipo `'-?>'` (`'-->'` lo daria existente).
+    Los simbolos fuera de `symbols` pero en `known` se ignoran con aviso; los no `known` dan error.
+    """
+    if not _is_int_at_least(tau_max, 1):
+        raise ValueError(f"tau_max debe ser un entero >= 1: {tau_max!r}")
+    symbols = tuple(symbols)
+    index = {symbol: k for k, symbol in enumerate(symbols)}
+    known_set = set(index) if known is None else {str(s) for s in known} | set(index)
+    pairs = _candidate_pairs(candidates, known_set)
+    absent = sorted({s for pair in pairs for s in pair if s not in index})
+    if absent:
+        log.warning("PCMCI: candidatos con monedas descartadas por validez, se ignoran: %s", absent)
+
+    # Toda moneda es clave (tigramite supone ausente lo que falta) y lleva sus autorretardos.
+    links: dict[int, dict[tuple[int, int], str]] = {
+        j: {(j, -lag): "-?>" for lag in range(1, int(tau_max) + 1)} for j in range(len(symbols))
+    }
+    seen: set[tuple[int, int]] = set()
+    for source, target in pairs:
+        if source not in index or target not in index or source == target:
+            continue
+        i, j = index[source], index[target]
+        if (i, j) in seen:
+            continue
+        seen.add((i, j))
+        for lag in range(1, int(tau_max) + 1):
+            links[j][(i, -lag)] = "-?>"
+    if not seen:
+        raise ValueError("ningun candidato util: todos son diagonal o monedas descartadas")
+    return links
+
+
 def run_pcmci(
     residuals: pd.DataFrame,
     tau_max: int = 5,
@@ -108,10 +175,13 @@ def run_pcmci(
     max_conds_px: int | None = None,
     min_valid_share: float = 0.5,
     drop_unusable: bool = False,
+    candidates: pd.DataFrame | None = None,
 ) -> PcmciResult:
     """Ejecuta PCMCI con `ParCorr` en los retardos `1..tau_max`, sin corregir por FDR (MIAX-080).
 
-    Con `vol_window` la serie se escala antes por su volatilidad pasada (D-49).
+    Con `vol_window` la serie se escala antes por su volatilidad pasada (D-49). Con `candidates`
+    (`source`, `target`, de los mismos datos de train o anteriores: con datos de test seria fuga)
+    solo se contrastan esos pares; el resto queda con `p=1` y `val=0` (MIAX-083).
     """
     if not _is_int_at_least(tau_max, 1):
         raise ValueError(f"tau_max debe ser un entero >= 1: {tau_max!r}")
@@ -134,9 +204,20 @@ def run_pcmci(
     start = time.perf_counter()
     # Sin fuga: la volatilidad de t usa solo minutos anteriores (ParCorr supone que es fija).
     residuals = scale_residuals(_as_finite_float(residuals), vol_window, vol_min_periods)
+    if candidates is not None:
+        # Falla antes de adaptar los datos si la lista de candidatos es invalida.
+        _candidate_pairs(candidates, {str(c) for c in residuals.columns})
     # Sin fuga: cada contraste usa solo sus filas completas, sin rellenar huecos con 0 (D-02).
     data = to_tigramite(residuals, min_valid_share=min_valid_share, drop_unusable=drop_unusable)
     _check_common_rows(residuals, data.symbols, int(tau_max))
+    link_assumptions = None
+    if candidates is not None:
+        # Sin fuga: solo restringe que pares se contrastan; no mira filas ni nada posterior.
+        link_assumptions = candidate_links(
+            candidates, data.symbols, int(tau_max), known=[str(c) for c in residuals.columns]
+        )
+    # Sin `link_assumptions` la llamada es identica a la de siempre.
+    extra = {} if link_assumptions is None else {"link_assumptions": link_assumptions}
     pcmci = PCMCI(
         dataframe=data.dataframe,
         cond_ind_test=ParCorr(significance="analytic"),
@@ -152,6 +233,7 @@ def run_pcmci(
             max_conds_py=max_conds_py,
             max_conds_px=max_conds_px,
             fdr_method="none",
+            **extra,
         )
     except ValueError as exc:
         if "No valid samples" not in str(exc):
@@ -165,7 +247,21 @@ def run_pcmci(
     # tigramite deja val=0 y p=1 en el retardo 0, que parecerian contrastes hechos.
     val[:, :, 0] = np.nan
     p_value[:, :, 0] = np.nan
-    _mask_untestable(val, p_value, data.symbols)
+    testable = None
+    n_candidates = None
+    if link_assumptions is not None:
+        n = len(data.symbols)
+        testable = np.zeros((n, n, int(tau_max) + 1), dtype=bool)
+        for j, parents in link_assumptions.items():
+            for i, neg_lag in parents:
+                testable[i, j, -neg_lag] = True
+        n_candidates = int(testable[:, :, 1].sum()) - n
+        # Lo no pedido queda con p=1 y val=0 (no NaN): la familia de BH sigue siendo la completa.
+        val[~testable] = 0.0
+        p_value[~testable] = 1.0
+        val[:, :, 0] = np.nan
+        p_value[:, :, 0] = np.nan
+    _mask_untestable(val, p_value, data.symbols, testable=testable)
     log.info(
         "PCMCI: %d monedas, %d filas, tau_max=%d, pc_alpha=%g, vol_window=%s, %.1f s",
         len(data.symbols),
@@ -175,6 +271,8 @@ def run_pcmci(
         vol_window,
         time.perf_counter() - start,
     )
+    if n_candidates is not None:
+        log.info("PCMCI restringido: %d candidatos", n_candidates)
     return PcmciResult(
         val=val,
         p_value=p_value,
@@ -183,6 +281,7 @@ def run_pcmci(
         pc_alpha=float(pc_alpha),
         vol_window=vol_window,
         dropped=data.dropped,
+        n_candidates=n_candidates,
     )
 
 

@@ -147,6 +147,15 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 
 ---
 
+### 2026-12-23 · Piettro · MIAX-083
+- **Hecho:** `run_pcmci(..., candidates=...)` y `candidate_links` en `src/miax/graph/pcmci.py` (`candidate_links` exportada desde `miax.graph`): PCMCI solo contrasta los pares `source -> target` de una lista de aristas (la línea base de la Épica 4) más los autorretardos de cada moneda. `PcmciResult` gana `n_candidates` (`None` = completo). Con `candidates=None` el comportamiento es el de siempre. Tests añadidos en `tests/unit/test_pcmci.py`.
+- **Decisión:** `D-??` (candidatos = aristas de la línea base antes de la poda, con todos los retardos `1..tau_max` y tipo `'-?>'`; los no candidatos quedan con `p=1` y `val=0`, no NaN, así que la familia de BH sigue siendo la completa y los q son comparables con los del PCMCI completo. El ahorro es de cómputo, no de potencia).
+- **Ojo:** (a) en `link_assumptions` de tigramite `'-->'` significa «existe por asunción» y devuelve `p=0` sin contrastar: aquí siempre `'-?>'`. (b) Los candidatos salen de los mismos datos de train: calcularlos con datos de test sería fuga. (c) p y val de los candidatos no son idénticos a los del PCMCI completo (condicionan sobre menos padres).
+- **Humo real (fold 2025-01-01, residuos de `MeanFactor`, vol. escalada):** con 12 monedas y 30 000 filas el PCMCI completo tarda 40,4 s y 36 pares con arista; restringido a los candidatos de la línea base (alfa 0,05: 18 de 132 pares, 14 %) tarda 6,1 s (×6,6) y recupera 16 de los 36 pares del completo; con candidatos más laxos (alfa 0,20: 47 de 132, 36 %) tarda 16,9 s (×2,4) y recupera 30 de 36. Ninguna arista restringida cae fuera de los candidatos y todas las del 0,05 están en el completo. Con las 39 monedas y los 129 600 minutos, la línea base tarda 178 s, deja 710 de 1482 pares (48 %) y PCMCI restringido tarda 4531 s (≈ 76 min), con 495 aristas; el completo no se ha ejecutado a ese tamaño.
+- **Ojo (coste):** el recorte compensa solo si la línea base es selectiva. Un corte estricto ahorra mucho pero pierde parte de lo que ve el PCMCI completo; con el universo real el 48 % de pares candidatos sigue siendo costoso, así que la 082 (5 min) y la 084 siguen haciendo falta.
+- **Además:** la `D-??` de MIAX-082 (ya mergeada, PR #102) pasa a D-72; §1: quitada la fila de 082 (mergeada).
+- **Pendiente:** banco de tiempos (084), comparación con la correlación cruzada (085).
+
 ### 2026-12-24 · Raúl · MIAX-143
 - **Hecho:** `signal_to_weights` en `src/miax/eval/weights.py` convierte las predicciones de cada hora en pesos de cartera: se compra lo de arriba y se vende lo de abajo por la misma cantidad. Documento en `docs/datos/pesos-cartera.md`.
 - **Esquema principal: `rank`** (D-82), por el puesto de cada moneda. `quantile` y `value` quedan de contraste. Se fija sin haber mirado ninguna rentabilidad.
