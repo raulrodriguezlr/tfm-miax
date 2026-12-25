@@ -12,6 +12,7 @@
 |---|---|---|---|---|
 | Raúl | Tanda de 10 tickets **sin PR** (234, 085, 217, 235 y los siguientes de «Orden recomendado») | una rama por ticket, mergeada en `develop` | 2026-12-24 | en curso |
 | Alonso | MIAX-086 | `feature/MIAX-086` | 2026-12-25 | en curso |
+| Piettro | MIAX-088 | `feature/MIAX-088` | 2026-12-26 | en curso |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
@@ -149,6 +150,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-26 · Piettro · MIAX-088
+- **Hecho:** `tests/unit/test_pcmci_recovery.py` (solo tests, sin tocar `src/`): estructuras causales conocidas sobre el camino real `run_pcmci → pcmci_edges(BH 0,05)`: un enlace por retardo y signo, cadena A → B → C sin A → C (con dientes: la correlación simple A(t−2)–C(t) es > 0,15), cadena con retardos distintos, horquilla, dos retardos en un par y `one_per_pair` (empate al más corto, D-48), bucle, colisionador, ruido nulo (gauss, t3, AR(1), volatilidad común), 20 semillas de la cadena, huecos, candidatos de la 083, reproducibilidad y sin fuga. Unos 11 s.
+- **Decisión:** ninguna `D-??` todavía (ver Ojo).
+- **Ojo:** (a) las cotas están escritas en el fichero antes de ejecutar y no se han tocado, salvo una corrección del plan decidida antes de que fallara: `A → C` en ≤ 3 de 20 cadenas (antes ≤ 1, que con p = 0,05 fallaba por azar ~26 % de las veces; ahora P(X ≥ 4) ≈ 0,016). (b) Dos casos sueltos fallaban por una arista falsa aislada con una moneda ajena (`A → D`; `C → D`, `C → A`), con q entre 0,003 y 0,02. Un q de 0,003 en una arista falsa es compatible con BH cuando hay verdaderas muy significativas en la familia. Regla: dentro de la estructura, conjunto exacto; fuera, cota agregada. `_within` solo en los casos 3, 4 y 5 (los demás exigen conjunto exacto), y un test agregado (10 semillas por caso, 30 paneles) cuenta las aristas con monedas ajenas con cota 11 (λ ≈ 0,15 por panel → 4,5 en 30; Poisson al 99,5 %, P(X ≥ 12) ≈ 0,002), fijada antes de ejecutar. (c) Empate D-48 ahora entre los retardos 2 y 3 con el 1 de |val| menor, para distinguir «más corto» de «primero por índice». (d) El test «sin fuga» con panel recortado solo prueba que el pipeline sobre el pasado es determinista; no es prueba de ausencia de fuga de `run_pcmci`. (e) Se probó `pc_alpha=0.999` como diente del caso 2 y no es concluyente (A → C no sale): descartado; la mutación «no condicionar» la corre el tester. (f) Resultado final: 26 tests pasan, 0 fallan, unos 13 s; el agregado pasa.
+- **Pendiente:** humo con datos reales y mutaciones del tester.
 
 ### 2026-12-25 · Alonso · MIAX-086
 - **Hecho:** `python -m miax.eval indirect-edges [--jobs N]` (`src/miax/eval/indirect_edges.py`): reparte por motivos las aristas de la correlación que PCMCI quita. `PcmciResult` gana `parents` (los condicionantes que eligió para cada moneda); ningún cálculo de `run_pcmci` cambia. Documento en `docs/datos/aristas-indirectas.md`, con una frase para la memoria.
