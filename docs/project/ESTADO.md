@@ -10,7 +10,6 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Piettro | MIAX-083 | `feature/MIAX-083` | 2026-12-23 | en curso |
 | Raúl | Tanda de 10 tickets **sin PR** (234, 085, 217, 235 y los siguientes de «Orden recomendado») | una rama por ticket, mergeada en `develop` | 2026-12-24 | en curso |
 | Piettro | MIAX-083 | `feature/MIAX-083` | 2026-12-23 | en review (PR #103) |
 
@@ -156,6 +155,7 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 - **Ojo (coste):** el recorte compensa solo si la línea base es selectiva. Un corte estricto ahorra mucho pero pierde parte de lo que ve el PCMCI completo; con el universo real el 48 % de pares candidatos sigue siendo costoso, así que la 082 (5 min) y la 084 siguen haciendo falta.
 - **Además:** la `D-??` de MIAX-082 (ya mergeada, PR #102) pasa a D-72; §1: quitada la fila de 082 (mergeada).
 - **Pendiente:** banco de tiempos (084), comparación con la correlación cruzada (085).
+
 ### 2026-12-24 · Raúl · MIAX-143
 - **Hecho:** `signal_to_weights` en `src/miax/eval/weights.py` convierte las predicciones de cada hora en pesos de cartera: se compra lo de arriba y se vende lo de abajo por la misma cantidad. Documento en `docs/datos/pesos-cartera.md`.
 - **Esquema principal: `rank`** (D-82), por el puesto de cada moneda. `quantile` y `value` quedan de contraste. Se fija sin haber mirado ninguna rentabilidad.

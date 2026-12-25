@@ -27,8 +27,6 @@ from miax.graph.lead_lag import (
     select_peak_lags,
 )
 from miax.graph.pcmci import PcmciResult, candidate_links, pcmci_edges, pcmci_qvalues, run_pcmci
-from miax.graph.prune import DEFAULT_MAX_IN_DEGREE, DEFAULT_MIN_ABS_CORR, prune_edges
-from miax.graph.pcmci import PcmciResult, pcmci_edges, pcmci_qvalues, run_pcmci
 from miax.graph.prune import (
     DEFAULT_MAX_IN_DEGREE,
     DEFAULT_MIN_ABS_CORR,
