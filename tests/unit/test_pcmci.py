@@ -659,3 +659,43 @@ def test_restricted_has_no_lookahead(cut_at: int) -> None:
     before = run_pcmci(frame[frame.index < cut], tau_max=3, candidates=candidates)
     after = run_pcmci(perturbed[perturbed.index < cut], tau_max=3, candidates=candidates)
     assert_same_result(before, after)
+
+
+# --- Padres de la fase PC1 (MIAX-086) ---
+
+
+def test_parents_match_tigramite_symbols_and_lags() -> None:
+    """`parents` traduce los `all_parents` de tigramite a (moneda, retardo >= 1)."""
+    frame = make_chain()
+
+    result = run_pcmci(frame, tau_max=2, vol_window=None)
+
+    direct = PCMCI(
+        dataframe=DataFrame(frame.to_numpy()),
+        cond_ind_test=ParCorr(significance="analytic"),
+        verbosity=0,
+    )
+    direct.run_pcmci(tau_min=1, tau_max=2, pc_alpha=0.05, fdr_method="none")
+    assert result.parents == {
+        SYMBOLS[j]: tuple((SYMBOLS[i], -lag) for i, lag in chosen)
+        for j, chosen in direct.all_parents.items()
+    }
+    assert ("ETHUSDT", 1) in result.parents["BTCUSDT"]
+    assert ("BTCUSDT", 2) in result.parents["ADAUSDT"]
+
+
+def test_parents_with_candidates_only_hold_requested_links() -> None:
+    """Restringido y con una moneda descartada en medio: solo autorretardos y candidatos."""
+    frame = make_chain()
+    frame.insert(1, "DEADUSDT", np.nan)
+
+    result = run_pcmci(
+        frame, tau_max=2, drop_unusable=True, candidates=cand(("ETHUSDT", "BTCUSDT"))
+    )
+
+    assert set(result.parents) == set(SYMBOLS)
+    assert ("ETHUSDT", 1) in result.parents["BTCUSDT"]
+    for target, chosen in result.parents.items():
+        allowed = {target} | ({"ETHUSDT"} if target == "BTCUSDT" else set())
+        assert {s for s, _ in chosen} <= allowed
+        assert all(lag in (1, 2) for _, lag in chosen)

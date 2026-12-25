@@ -89,7 +89,7 @@ Esto se ha medido a 5 minutos y con la correlación simple. A 1 minuto pasa lo m
 
 ## 6. Cómo leerlo
 
-- **«Cae» no significa «la explica otra moneda».** Una arista puede caer por tres motivos: el pasado propio de cada moneda, otra moneda, o que PCMCI usa menos filas cuando hay huecos. Este estudio no los separa; el reparto es de MIAX-086.
+- **«Cae» no significa «la explica otra moneda».** Una arista puede caer por tres motivos: el pasado propio de cada moneda, otra moneda, o que PCMCI usa menos filas cuando hay huecos. Este estudio no los separa. El reparto está en [aristas-indirectas.md](aristas-indirectas.md) (MIAX-086): el 72 % de las que caen lo hace por tener menos filas, y el 21–23 %, por otras monedas.
 - **«Sobrevive» no significa «causa».** Significa que no la explican las monedas del universo con 5 minutos de retraso. Un motivo que no esté en los datos sigue siendo posible.
 - **Las relaciones siguen siendo muy débiles:** la correlación mediana de las que sobreviven es 0,0135, y la mayor correlación parcial de todas las aristas es 0,074 (PEPE hacia SHIB, las dos con el salto mínimo más grande de su fold).
 - **Los folds no son independientes:** los trains de 12 meses se solapan, así que tres trimestres seguidos raros comparten meses.
