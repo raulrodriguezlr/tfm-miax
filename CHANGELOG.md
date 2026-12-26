@@ -74,6 +74,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Comparación de PCMCI con la correlación en los 12 trimestres: sobrevive una de cada tres relaciones, y se descubre que el precio a saltos de PEPE infla las de principios de 2024 (MIAX-085)
 - Reparto de las relaciones que PCMCI quita (`indirect-edges`): el 72 % cae porque PCMCI dispone de menos datos, y entre un 21 % y un 23 % porque las explican otras monedas (MIAX-086)
 - Poda calibrada para los grafos que usará el modelo: suelo de 0,010 en el de correlación y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
+- Pruebas de PCMCI con estructuras causales conocidas: recupera un enlace con su retardo y signo, una cadena A → B → C sin la arista directa A → C, una horquilla, un bucle y un colisionador, y no inventa aristas en ruido puro (MIAX-088)
 
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
