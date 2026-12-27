@@ -16,8 +16,9 @@ DEFAULT_MAX_IN_DEGREE: int | None = 8
 
 # (suelo, maximo de entrantes) de los grafos de 12 meses de train, por metodo. Calibrados en
 # MIAX-235 con los trains de 2022 y la regla de D-58; el de PCMCI ya sale ralo y no se poda.
+# El de lead_lag se recalibro en MIAX-246, sin las monedas de precio a saltos en el factor.
 TRAIN_PRUNING: dict[str, tuple[float, int | None]] = {
-    "lead_lag": (0.010, None),
+    "lead_lag": (0.0, 5),
     "pcmci": (0.0, None),
 }
 

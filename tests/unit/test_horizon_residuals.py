@@ -432,6 +432,9 @@ class _EmptyOn:
     def fit(self, returns: pd.DataFrame) -> None:
         """No ajusta nada."""
 
+    def excluding(self, symbols: object) -> _EmptyOn:
+        return self
+
     def transform(self, returns: pd.DataFrame) -> pd.DataFrame:
         return returns * (np.nan if returns.index[0] == self.start else 1.0)
 

@@ -39,34 +39,35 @@ Tablas en `reports/tables/epps_folds.csv` y `epps_edges.csv` (no se versionan).
 
 ## 3. Resultados
 
-Caché completa (D-59), 2026-12-08. La referencia D-54 cuadra: 2025T1 da **710 aristas**.
+> **Repetido en MIAX-246 (2026-12-26)**, sin las monedas de precio a saltos en el factor. La referencia D-54 cuadra: 2025T1 da **705 aristas**. Cambian 2023T1 y de 2024T1 a 2025T1; los otros seis trimestres salen idénticos.
 
 | Fold | Aristas | Retardo 1 | Aristas a 5 min | Cota sup. | Cota inf. | % sup. | % inf. | % peso sup. | % peso inf. |
 |---|---|---|---|---|---|---|---|---|---|
-| 2023T1 | 646 | 587 | 41 | 107 | 103 | 16,6 | 15,9 | 15,4 | 14,7 |
+| 2023T1 | 672 | 612 | 56 | 120 | 116 | 17,9 | 17,3 | 16,6 | 15,9 |
 | 2023T2 | 614 | 561 | 92 | 82 | 71 | 13,4 | 11,6 | 12,7 | 10,5 |
 | 2023T3 | 471 | 418 | 64 | 54 | 54 | 11,5 | 11,5 | 11,3 | 11,3 |
 | 2023T4 | 368 | 334 | 29 | 98 | 96 | 26,6 | 26,1 | 29,7 | 29,2 |
-| **2024T1** | **1234** | 1199 | 269 | **906** | **758** | **73,4** | **61,4** | **77,4** | **53,6** |
-| 2024T2 | 406 | 293 | 103 | 46 | 44 | 11,3 | 10,8 | 12,0 | 11,5 |
-| 2024T3 | 300 | 265 | 26 | 53 | 50 | 17,7 | 16,7 | 16,8 | 15,6 |
-| 2024T4 | 469 | 377 | 180 | 51 | 48 | 10,9 | 10,2 | 11,2 | 10,3 |
-| 2025T1 | 710 | 613 | 170 | 108 | 91 | 15,2 | 12,8 | 15,4 | 11,8 |
+| 2024T1 | 325 | 273 | 150 | 68 | 57 | 20,9 | 17,5 | 21,6 | 18,5 |
+| 2024T2 | 385 | 275 | 102 | 51 | 48 | 13,2 | 12,5 | 14,7 | 13,9 |
+| 2024T3 | 280 | 246 | 21 | 43 | 41 | 15,4 | 14,6 | 14,7 | 13,8 |
+| 2024T4 | 433 | 351 | 184 | 50 | 44 | 11,5 | 10,2 | 11,7 | 9,9 |
+| 2025T1 | 705 | 610 | 165 | 112 | 94 | 15,9 | 13,3 | 16,0 | 12,2 |
 | 2025T2 | 725 | 665 | 84 | 190 | 183 | 26,2 | 25,2 | 24,8 | 23,5 |
 | 2025T3 | 722 | 665 | 104 | 167 | 157 | 23,1 | 21,7 | 22,7 | 21,1 |
 | 2025T4 | 935 | 806 | 906 | 164 | 98 | 17,5 | 10,5 | 17,2 | 9,9 |
 
-- **Mediana entre folds:** cota superior **17,1 %**, inferior **14,4 %**. Rango sin 2024T1: 10 % a 27 %.
-- **Agregado** (7600 aristas): superior 26,7 %, inferior 23,1 %; **sin 2024T1**, 17,6 % y 15,6 %.
-- En retardo 1 la mediana de `ratio` es **0,76**: la arista típica se debilita algo cuando el seguidor opera mucho, pero no desaparece. En retardos 2 a 5 la mediana está entre 1,25 y 1,47.
-- Solo el 14,7 % de las aristas de retardo 1 se ve también a 5 min. No basta para llamarlas espurias: al sumar 5 velas, un adelanto de un minuto se diluye. Por eso la cota inferior exige además el `ratio`.
-- Las aristas marcadas pesan lo mismo que el resto (`|corr|` media 0,0159 frente a 0,0158).
-- **Los seguidores marcados no son los ilíquidos:** los que más salen son DOGE (63), FET (61), SHIB (55), LDO (54), OP (51), ETH (43) y XRP (41). El umbral es por moneda (su propia mediana), así que lo que se mide es el minuto *tranquilo de esa moneda*, no la moneda poco líquida.
+- **Mediana entre folds:** cota superior **16,7 %**, inferior **14,0 %**. Rango: del 10 % al 27 %, sin excepciones.
+- **Agregado** (6635 aristas): superior 18,1 %, inferior 16,0 %.
+- **2024T1 deja de ser una excepción.** Con PEPE en el factor tenía 1234 aristas y entre el 61 % y el 73 % eran compatibles con Epps; ahora tiene 325 y son entre el 18 % y el 21 %, como en los demás.
+- En retardo 1 la mediana de `ratio` es **0,90**: la arista típica casi no se debilita cuando el seguidor opera mucho. En retardos 2 a 5 la mediana está entre 1,25 y 1,50.
+- Solo el 14,4 % de las aristas de retardo 1 se ve también a 5 min. No basta para llamarlas espurias: al sumar 5 velas, un adelanto de un minuto se diluye. Por eso la cota inferior exige además el `ratio`.
+- Las aristas marcadas pesan lo mismo que el resto (`|corr|` media 0,0145 frente a 0,0147).
+- **Los seguidores marcados no son los ilíquidos:** los que más salen son SHIB (66), FET (48), DOGE (42), SNX (32), NEIRO (32) y RUNE (31). El umbral es por moneda (su propia mediana), así que lo que se mide es el minuto *tranquilo de esa moneda*, no la moneda poco líquida.
 
 ## 4. Conclusión
 
 - **El lead-lag del grafo no es, en su mayoría, efecto Epps.** En un fold típico, entre un 10 % y un 27 % de las aristas cumple la regla, con mediana del 14 % al 17 %.
-- **2024T1 es la excepción, y la causa es PEPE (MIAX-237):** sin ella en el factor, las aristas compatibles bajan al 18-21 %, como en los demás trimestres. Ver [2024t1.md](2024t1.md). Lo que sigue es lo que se veía con PEPE dentro: el 61 % al 73 % de sus aristas son compatibles con Epps. Es el mismo fold que en MIAX-231 salía con densidad 0,88 sin podar (1234 aristas de 1406 pares). Lo que lo infla es, sobre todo, precio rancio de retardo 1, no lead-lag de minutos. Conviene tenerlo en cuenta en 073 y 137.
+- **Lo raro de 2024T1 no era precio rancio, era PEPE.** El rebote de su precio, copiado a las demás a través del factor, también parece un adelanto de un minuto y pasaba por Epps (MIAX-237, [2024t1.md](2024t1.md)). Con el factor corregido ese trimestre es uno más.
 - Este ticket **no cambia el grafo ni el pipeline**. Si se decide actuar, hay tres opciones, de menos a más agresiva, para decidir entre los tres en un ticket aparte:
   1. no hacer nada y citar la cota en la memoria (lo justifican la mediana del 14 % al 17 % y que la poda de D-58 ya recorta);
   2. quitar las aristas `lower` de cada fold, calculadas en train para no mirar el test;

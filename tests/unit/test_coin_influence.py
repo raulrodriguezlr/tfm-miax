@@ -601,3 +601,25 @@ def test_cli_by_month_argument_errors(argv: list[str], monkeypatch: pytest.Monke
     monkeypatch.setattr(cli, "study_coin_influence", must_not_run)
     monkeypatch.setattr(cli, "study_monthly_influence", must_not_run)
     assert cli.main(["coin-influence", *argv]) == 2
+
+
+@pytest.mark.parametrize("monthly", [False, True])
+def test_influence_studies_keep_every_coin_in_the_factor(
+    monkeypatch: pytest.MonkeyPatch, monthly: bool
+) -> None:
+    """Los dos estudios cargan el fold con `max_tick_bps=None` (MIAX-246)."""
+    seen: list[dict[str, object]] = []
+
+    def load(start: pd.Timestamp, **kwargs: object) -> FoldData:
+        seen.append(kwargs)
+        return _month_fold() if monthly else _fold(start)
+
+    monkeypatch.setattr(ci, "load_fold", load)
+    monkeypatch.setattr(ci, "price_tick_share", _fake_ticks)
+    monkeypatch.setattr(ci, "_graph_task", lambda residuals, params: (None, "sin grafo de prueba"))
+    if monthly:
+        _monthly([COINS[0]])
+    else:
+        _run(symbols=[COINS[0]])
+    assert len(seen) == 1
+    assert seen[0]["max_tick_bps"] is None

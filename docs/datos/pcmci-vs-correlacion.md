@@ -31,27 +31,29 @@ Deja `reports/tables/pcmci_vs_corr_{folds,pairs,summary}.csv` (no se versionan).
 
 ## 3. Resultado
 
+> **Repetido en MIAX-246 (2026-12-26).** El factor de mercado ya no incluye las monedas de precio a saltos (PEPE en los trains de 2024T1 a 2025T1 y JASMY en el de 2023T1). Las cifras de esta sección y de la siguiente son las nuevas; lo que se veía antes está en la sección 5.
+
 | Fold | Monedas | `perm` | `simple` | `pcmci` | Sobreviven | Caen | Nuevas | % que sobrevive |
 |---|---|---|---|---|---|---|---|---|
-| 2023T1 | 38 | 127 | 126 | 89 | 55 | 71 | 34 | 44 % |
+| 2023T1 | 38 | 116 | 128 | 74 | 48 | 80 | 26 | 38 % |
 | 2023T2 | 36 | 106 | 106 | 79 | 43 | 63 | 36 | 41 % |
 | 2023T3 | 37 | 83 | 107 | 68 | 32 | 75 | 36 | 30 % |
 | 2023T4 | 31 | 75 | 105 | 45 | 27 | 78 | 18 | 26 % |
-| 2024T1 | 37 | 462 | 485 | 95 | 60 | 425 | 35 | 12 % |
-| 2024T2 | 37 | 542 | 572 | 159 | 117 | 455 | 42 | 20 % |
-| 2024T3 | 37 | 470 | 508 | 176 | 99 | 409 | 77 | 19 % |
-| 2024T4 | 37 | 223 | 241 | 127 | 67 | 174 | 60 | 28 % |
-| 2025T1 | 39 | 267 | 279 | 177 | 131 | 148 | 46 | 47 % |
+| 2024T1 | 37 | 62 | 99 | 66 | 39 | 60 | 27 | 39 % |
+| 2024T2 | 37 | 110 | 144 | 102 | 67 | 77 | 35 | 47 % |
+| 2024T3 | 37 | 107 | 138 | 119 | 77 | 61 | 42 | 56 % |
+| 2024T4 | 37 | 91 | 116 | 106 | 65 | 51 | 41 | 56 % |
+| 2025T1 | 39 | 242 | 242 | 167 | 129 | 113 | 38 | 53 % |
 | 2025T2 | 39 | 193 | 201 | 151 | 100 | 101 | 51 | 50 % |
 | 2025T3 | 38 | 202 | 205 | 193 | 127 | 78 | 66 | 62 % |
 | 2025T4 | 38 | 269 | 290 | 204 | 164 | 126 | 40 | 57 % |
-| **Mediana** | 37 | 212,5 | 223 | 139 | 83 | 113,5 | 41 | **35 %** |
+| **Mediana** | 37 | 108,5 | 133 | 104 | 66 | 77,5 | 37 | **48 %** |
 
-- **De cada tres relaciones de la correlación, sobrevive una** (mediana del 35 %; entre el 12 % y el 62 %).
-- **Lo que sobrevive no es casualidad:** las dos listas coinciden 4,2 veces más de lo esperable por azar (mediana), y en el peor fold 1,5 veces.
-- **El signo se mantiene** en casi todas las que sobreviven (mediana del 100 %, mínimo del 95 %).
-- **PCMCI no solo quita:** el 38 % de sus aristas (mediana) no salían con la correlación. Descontar lo demás también destapa relaciones que estaban tapadas.
-- **El p-valor no es la causa:** `perm` y `simple` coinciden mucho (Jaccard mediano de 0,85), y `simple` y `pcmci`, poco (0,26).
+- **Sobrevive más o menos la mitad de las relaciones de la correlación** (mediana del 48 %; entre el 26 % y el 62 %).
+- **Lo que sobrevive no es casualidad:** las dos listas coinciden 6 veces más de lo esperable por azar (mediana), y en el peor fold 3,9 veces.
+- **El signo se mantiene** en casi todas las que sobreviven (mediana del 100 %, mínimo del 97 %).
+- **PCMCI no solo quita:** el 35 % de sus aristas (mediana) no salían con la correlación. Descontar lo demás también destapa relaciones que estaban tapadas.
+- **El p-valor no es la causa:** `perm` y `simple` coinciden mucho (Jaccard mediano de 0,78), y `simple` y `pcmci`, bastante menos (0,39).
 
 ## 4. Cuáles caen
 
@@ -59,39 +61,44 @@ Deja `reports/tables/pcmci_vs_corr_{folds,pairs,summary}.csv` (no se versionan).
 
 | \|correlación\| | Aristas | Sobreviven |
 |---|---|---|
-| hasta 0,010 | 917 | 19 % |
-| 0,010 a 0,015 | 1510 | 32 % |
-| 0,015 a 0,020 | 406 | 43 % |
-| más de 0,020 | 392 | 48 % |
+| hasta 0,010 | 514 | 34 % |
+| 0,010 a 0,015 | 1034 | 49 % |
+| 0,015 a 0,020 | 237 | 71 % |
+| más de 0,020 | 96 | 71 % |
 
-**Las de signo negativo caen mucho más:** de las 1881 negativas («si una sube, la otra baja después») sobrevive el 17 %; de las 1344 positivas, el 52 %. Parte de esa diferencia es el efecto de PEPE (sección 5): sin 2024T1 a 2024T3 son el 33 % y el 52 %.
+**Las de signo negativo caen más:** de las 571 negativas («si una sube, la otra baja después») sobrevive el 37 %; de las 1310 positivas, el 54 %.
 
-## 5. PEPE infla tres trimestres
+## 5. Lo que cambió al sacar a PEPE del factor
 
-2024T1, 2024T2 y 2024T3 tienen más del doble de aristas simples que los demás, casi todas negativas y casi todas caen. **La causa es una sola moneda.**
+En la primera versión de este estudio (2026-12-24), 2024T1, 2024T2 y 2024T3 tenían más del doble de aristas simples que los demás, casi todas negativas y casi todas caían. **La causa era una sola moneda.**
 
 - **El precio de PEPE es tan pequeño que solo puede moverse a saltos.** En el train de 2024T1, el salto mínimo es del **0,84 %** de su precio; en una moneda típica, del 0,04 %. El precio rebota entre dos escalones y la autocorrelación de su residuo es de −0,35 (la mediana de las monedas es −0,06).
-- **El rebote se copia a todas.** El factor de mercado es la media de las monedas, con PEPE dentro. Al restar ese factor, cada moneda recibe un poco del rebote de PEPE con el signo cambiado, y todas parecen relacionadas entre sí.
+- **El rebote se copiaba a todas.** El factor de mercado era la media de las monedas, con PEPE dentro. Al restar ese factor, cada moneda recibía un poco del rebote de PEPE con el signo cambiado, y todas parecían relacionadas entre sí.
 
-Comprobación: aristas `simple` **entre las demás monedas**, con PEPE dentro del factor y sin ella.
+Desde la MIAX-246, una moneda con un salto mínimo mayor del 0,5 % en algún mes del train no entra en el factor. Sigue en el grafo, con su propio residuo.
 
-| Fold | Con PEPE | Sin PEPE |
-|---|---|---|
-| 2024T1 | 420 | **101** |
-| 2024T3 | 439 | **137** |
-| 2025T1 | 246 | 229 |
+| Fold | `simple`, antes | `simple`, ahora | `pcmci`, antes | `pcmci`, ahora | Sobrevivía | Sobrevive |
+|---|---|---|---|---|---|---|
+| 2023T1 | 126 | 128 | 89 | 74 | 44 % | 38 % |
+| 2024T1 | 485 | 99 | 95 | 66 | 12 % | 39 % |
+| 2024T2 | 572 | 144 | 159 | 102 | 20 % | 47 % |
+| 2024T3 | 508 | 138 | 176 | 119 | 19 % | 56 % |
+| 2024T4 | 241 | 116 | 127 | 106 | 28 % | 56 % |
+| 2025T1 | 279 | 242 | 177 | 167 | 47 % | 53 % |
+| **Mediana de los 12** | 223 | 133 | 139 | 104 | 35 % | 48 % |
 
-En 2025T1 el precio de PEPE ya había subido, el salto mínimo era del 0,12 % y el efecto casi desaparece.
+Los otros seis folds no tienen monedas excluidas y salen idénticos.
 
-**PCMCI limpia buena parte de este artefacto:** en esos tres folds quita del 80 % al 88 % de las aristas. Sin ellos, la mediana de supervivencia sube del 35 % al **44 %**, que describe mejor un trimestre normal.
+- **PCMCI ya limpiaba buena parte del artefacto**, pero no todo: sus aristas de 2024T1 a 2024T3 también bajan alrededor de un tercio.
+- **La conclusión cambia de tamaño, no de sentido.** Antes se decía que sobrevivía una de cada tres; parte de lo que «quitaba» PCMCI era el rebote de PEPE.
 
-Esto se ha medido a 5 minutos y con la correlación simple. A 1 minuto pasa lo mismo y PEPE es la única moneda que lo provoca (MIAX-237, [2024t1.md](2024t1.md)). Qué hacer con las monedas de precio a saltos lo decide el equipo en MIAX-246.
+La causa a 1 minuto está en [2024t1.md](2024t1.md) (MIAX-237).
 
 ## 6. Cómo leerlo
 
-- **«Cae» no significa «la explica otra moneda».** Una arista puede caer por tres motivos: el pasado propio de cada moneda, otra moneda, o que PCMCI usa menos filas cuando hay huecos. Este estudio no los separa. El reparto está en [aristas-indirectas.md](aristas-indirectas.md) (MIAX-086): el 72 % de las que caen lo hace por tener menos filas, y el 21–23 %, por otras monedas.
+- **«Cae» no significa «la explica otra moneda».** Una arista puede caer por tres motivos: el pasado propio de cada moneda, otra moneda, o que PCMCI usa menos filas cuando hay huecos. Este estudio no los separa. El reparto está en [aristas-indirectas.md](aristas-indirectas.md) (MIAX-086): el 72 % de las que caen lo hace por tener menos filas, y el 25 %, por otras monedas.
 - **«Sobrevive» no significa «causa».** Significa que no la explican las monedas del universo con 5 minutos de retraso. Un motivo que no esté en los datos sigue siendo posible.
-- **Las relaciones siguen siendo muy débiles:** la correlación mediana de las que sobreviven es 0,0135, y la mayor correlación parcial de todas las aristas es 0,074 (PEPE hacia SHIB, las dos con el salto mínimo más grande de su fold).
+- **Las relaciones siguen siendo muy débiles:** la correlación mediana de las que sobreviven es 0,0125, y la mayor correlación parcial de todas las aristas es 0,075 (BNB hacia CAKE, en 2024T1).
 - **Los folds no son independientes:** los trains de 12 meses se solapan, así que tres trimestres seguidos raros comparten meses.
 - Los residuos son **dentro de muestra**: el factor se ajusta con esos mismos datos.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import Iterable
 from typing import Self
 
 import numpy as np
@@ -123,8 +124,18 @@ def _others_matrix(n: int) -> np.ndarray:
 class LooMeanFactor(_LooFactor):
     """Factor de i = media de los retornos de las demas monedas; residuo = r_i - beta_i*f_(-i)."""
 
+    _excluded: tuple[str, ...] = ()
+
+    def excluding(self, symbols: Iterable[str]) -> Self:
+        """Saca esas monedas de todos los factores, incluido el de mercado; antes de `fit`."""
+        if self.is_fitted:
+            raise ValueError("LooMeanFactor ya esta ajustado: llamar a excluding antes de fit")
+        self._excluded = tuple(dict.fromkeys(symbols))
+        return self
+
     def _make_market(self) -> FactorModel:
-        return MeanFactor(min_valid_share=self.min_valid_share, min_periods=self.min_periods)
+        market = MeanFactor(min_valid_share=self.min_valid_share, min_periods=self.min_periods)
+        return market.excluding(self._excluded)
 
     def _fit_loo(self, returns: pd.DataFrame) -> None:
         loo = pd.DataFrame(
@@ -135,14 +146,17 @@ class LooMeanFactor(_LooFactor):
     def _loo_array(self, returns: pd.DataFrame) -> np.ndarray:
         # El factor de t usa solo retornos del mismo minuto de las demas monedas: sin fuga.
         r = returns.to_numpy(dtype="float64")
-        n = r.shape[1]
         present = ~np.isnan(r)
-        others = _others_matrix(n)
+        used = ~returns.columns.isin(self._excluded)
+        # La fila de una excluida queda a 0: no entra en el factor de ninguna moneda.
+        others = _others_matrix(r.shape[1]) * used[:, None]
+        n_others = others.sum(axis=0)
         # El producto por la matriz de "demas" pone un 0 exacto donde iria r_i: f_(-i) no depende
         # de r_i ni en el ultimo bit.
         total = np.where(present, r, 0.0) @ others
         count = present.astype("float64") @ others
-        ok = (count / (n - 1) >= self.min_valid_share) & (count > 0)
+        share = np.divide(count, n_others, out=np.zeros_like(count), where=n_others > 0)
+        ok = (share >= self.min_valid_share) & (count > 0)
         f = np.full(r.shape, np.nan)
         np.divide(total, count, out=f, where=ok)
         return f

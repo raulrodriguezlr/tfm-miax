@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Self
+
 import numpy as np
 import pandas as pd
 
@@ -78,6 +81,11 @@ class LaggedFactor(FactorModel):
         if symbol is None:
             raise AttributeError("el modelo base no tiene symbol")
         return symbol
+
+    def excluding(self, symbols: Iterable[str]) -> Self:
+        """Delega la exclusion en el modelo base."""
+        self._base.excluding(symbols)
+        return self
 
     def get_state(self) -> dict[str, object]:
         """Retardos, barra, minimo de filas, gammas y estado del modelo base."""

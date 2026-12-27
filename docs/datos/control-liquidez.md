@@ -38,53 +38,50 @@ Tablas en `reports/tables/liquidity_{folds,decision,coins}.csv` (no se versionan
 
 **La liquidez no explica la dirección, con ninguna de las dos medidas.**
 
+> **Repetido en MIAX-246 (2026-12-26)**, sin las monedas de precio a saltos en el factor. Cambian 2023T1 y de 2024T1 a 2025T1; el veredicto es el mismo.
+
 | | USDT negociados | Operaciones |
 |---|---|---|
-| Aristas que van de líquida a ilíquida (mediana) | 52,0 % | 52,8 % |
-| Lo mismo, en peso | 52,5 % | 51,2 % |
-| **Exceso (mediana)** | **0,05** | **0,02** |
-| Folds con p < 0,05 | 1 de 12 | 2 de 12 |
+| Aristas que van de líquida a ilíquida (mediana) | 51,6 % | 52,8 % |
+| Lo mismo, en peso | 52,4 % | 52,1 % |
+| **Exceso (mediana)** | **0,05** | **0,04** |
+| Folds con p < 0,05 | 1 de 12 | 1 de 12 |
 | Veredicto | **no la explica** | **no la explica** |
 
 Por fold, con los USDT negociados:
 
 | Fold | Aristas | Exceso | p | Asimetría | p | Fuerza neta | p |
 |---|---|---|---|---|---|---|---|
-| 2023T1 | 265 | −0,04 | 0,77 | −0,22 | 0,03 | −0,31 | 0,06 |
+| 2023T1 | 270 | −0,02 | 0,85 | −0,22 | 0,03 | −0,29 | 0,08 |
 | 2023T2 | 292 | −0,16 | 0,16 | −0,20 | 0,02 | −0,37 | 0,03 |
 | 2023T3 | 273 | 0,01 | 0,87 | 0,03 | 0,64 | 0,00 | 0,98 |
 | 2023T4 | 190 | 0,07 | 0,52 | 0,02 | 0,77 | 0,15 | 0,44 |
-| 2024T1 | 297 | 0,08 | 0,53 | 0,07 | 0,23 | 0,36 | 0,03 |
-| 2024T2 | 219 | 0,14 | 0,09 | 0,21 | 0,001 | 0,31 | 0,06 |
-| **2024T3** | 180 | **0,29** | **0,002** | 0,23 | 0,001 | 0,35 | 0,04 |
-| 2024T4 | 229 | 0,12 | 0,18 | 0,25 | 0,004 | 0,33 | 0,05 |
-| 2025T1 | 278 | 0,06 | 0,39 | 0,10 | 0,21 | 0,11 | 0,46 |
+| 2024T1 | 172 | 0,11 | 0,24 | −0,03 | 0,58 | 0,14 | 0,39 |
+| 2024T2 | 219 | 0,05 | 0,48 | 0,17 | 0,005 | 0,19 | 0,25 |
+| **2024T3** | 167 | **0,22** | **0,01** | 0,16 | 0,02 | 0,32 | 0,06 |
+| 2024T4 | 223 | 0,10 | 0,27 | 0,20 | 0,003 | 0,26 | 0,13 |
+| 2025T1 | 280 | 0,05 | 0,43 | 0,08 | 0,30 | 0,06 | 0,67 |
 | 2025T2 | 290 | −0,01 | 0,95 | 0,00 | 0,98 | 0,03 | 0,86 |
 | 2025T3 | 290 | 0,00 | 0,96 | −0,02 | 0,75 | −0,01 | 0,92 |
 | 2025T4 | 301 | 0,04 | 0,63 | 0,10 | 0,24 | 0,10 | 0,53 |
 
 - **Una arista cualquiera va de la líquida a la ilíquida el 52 % de las veces**, casi lo mismo que al azar.
-- **2024 es la excepción parcial.** En 2024T3 el exceso es 0,29 y claro (p = 0,002), y la asimetría es positiva y significativa en 2024T2, T3 y T4. Durante 2024 la liquidez sí inclinó algo la balanza, sin llegar a dominar.
+- **2024 es la excepción parcial.** En 2024T3 el exceso es 0,22 y claro (p = 0,01), y la asimetría es positiva y significativa en 2024T2, T3 y T4. Durante 2024 la liquidez sí inclinó algo la balanza, sin llegar a dominar. Con PEPE en el factor esa inclinación salía algo mayor (0,29 en 2024T3).
 - **En la primera mitad de 2023 pasa lo contrario:** la asimetría es negativa, es decir, adelantaban un poco más las menos líquidas. El efecto no tiene un signo estable.
 
-## 4. Comprobación sin PEPE
+## 4. Comprobación anterior, sin PEPE en el universo
 
-MIAX-085 encontró que el precio a saltos de PEPE ensucia el factor de mercado en 2024. Todo se repitió sin PEPE (fuera del factor y del grafo): **el veredicto es el mismo** con las dos medidas (exceso mediano de 0,03 y 0,05; 1 fold de 12 significativo en cada una).
+Es de antes de la MIAX-246 y se conserva porque fue la primera medida del problema a 1 minuto. MIAX-085 había encontrado que el precio a saltos de PEPE ensuciaba el factor de mercado en 2024, y todo se repitió quitando a PEPE **del factor y del grafo**. El veredicto fue el mismo con las dos medidas. Aristas significativas antes de podar, junto a las de ahora, con PEPE fuera del factor pero **dentro del grafo**:
 
-La repetición dejó además un dato para MIAX-237, ya a 1 minuto. Aristas significativas antes de podar:
+| Fold | PEPE en todo (antes) | Sin PEPE en nada (prueba) | PEPE solo en el grafo (ahora) |
+|---|---|---|---|
+| **2024T1** | **1234** | **326** | **325** |
+| 2024T2 | 406 | 373 | 385 |
+| 2024T3 | 300 | 269 | 280 |
+| 2024T4 | 469 | 406 | 433 |
+| 2025T1 | 710 | 687 | 705 |
 
-| Fold | Con PEPE | Sin PEPE |
-|---|---|---|
-| **2024T1** | **1234** | **326** |
-| 2024T2 | 406 | 373 |
-| 2024T3 | 300 | 269 |
-| 2024T4 | 469 | 406 |
-| 2025T1 | 710 | 687 |
-| 2025T2 | 725 | 685 |
-| 2025T3 | 722 | 685 |
-| 2025T4 | 935 | 849 |
-
-Casi todo lo raro de 2024T1 desaparece al quitar una sola moneda. En los demás trimestres el cambio es pequeño (del 3 % al 13 %, y ahí van incluidas las aristas de la propia PEPE).
+De 2025T2 a 2025T4 PEPE sigue en el factor, porque su precio ya no va a saltos, y nada cambia.
 
 ## 5. Cómo leerlo
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Self
+
 import pandas as pd
 
 from miax.features.factor import FactorModel, NotFittedError, ols_betas
@@ -13,6 +16,8 @@ logger = get_logger(__name__)
 class MeanFactor(FactorModel):
     """Factor = media simple de los retornos de cada minuto; residuo = r - beta*f sin alfa."""
 
+    _excluded: tuple[str, ...] = ()
+
     def __init__(self, *, min_valid_share: float = 0.5, min_periods: int = 1000) -> None:
         if not 0 < min_valid_share <= 1:
             raise ValueError(f"min_valid_share debe estar en (0, 1], es {min_valid_share}")
@@ -23,12 +28,20 @@ class MeanFactor(FactorModel):
         self._betas: pd.Series | None = None
 
     def get_state(self) -> dict[str, object]:
-        """Fraccion minima de validos, minimo de filas y betas ajustadas en train."""
+        """Fraccion minima de validos, minimo de filas, excluidas y betas ajustadas en train."""
         return {
             "min_valid_share": self.min_valid_share,
             "min_periods": self.min_periods,
+            "excluded": self._excluded,
             "betas": self._betas,
         }
+
+    def excluding(self, symbols: Iterable[str]) -> Self:
+        """Saca esas monedas de la media, no de las betas ni de los residuos; antes de `fit`."""
+        if self.is_fitted:
+            raise ValueError("MeanFactor ya esta ajustado: llamar a excluding antes de fit")
+        self._excluded = tuple(dict.fromkeys(symbols))
+        return self
 
     @property
     def betas(self) -> pd.Series:
@@ -41,8 +54,13 @@ class MeanFactor(FactorModel):
     def _mean_factor(self, returns: pd.DataFrame) -> pd.Series:
         """Media de la fila sin NaN; NaN si la fraccion de validos queda bajo el minimo."""
         # El factor de t solo usa retornos del mismo minuto con pesos fijos 1/N: sin fuga.
-        mean = returns.mean(axis=1, skipna=True)
-        share = returns.notna().sum(axis=1) / returns.shape[1]
+        used = returns
+        if self._excluded:
+            used = returns.drop(columns=list(self._excluded), errors="ignore")
+        if used.shape[1] == 0:
+            raise ValueError("MeanFactor sin ninguna moneda para la media: todas excluidas")
+        mean = used.mean(axis=1, skipna=True)
+        share = used.notna().sum(axis=1) / used.shape[1]
         return mean.where(share >= self.min_valid_share)
 
     def _fit(self, returns: pd.DataFrame) -> None:

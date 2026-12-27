@@ -2,7 +2,9 @@
 
 Control de robustez D-39 (c), MIAX-215. Con el factor media (D-35) y el PCA (D-36), cada moneda entra en el factor que se le resta, y por eso sus residuos **suman cero** en cada minuto: son linealmente dependientes. Aquí se calcula el factor de cada moneda **con las demás** y se compara.
 
-> **Resultado:** el leave-one-out (LOO) **quita la dependencia exacta**, pero **no quita la correlación negativa de fondo** (≈ −1/(N−1)), y apenas cambia las correlaciones por pares (0,008 de media frente a un |ρ| de 0,055). Sale de la dependencia porque sus betas quedan algo por debajo de 1, es decir, **dejando un poco de mercado en el residuo**. D-35 y D-36 siguen siendo el residuo principal.
+> **Resultado:** el leave-one-out (LOO) **quita la dependencia exacta**, pero **no quita la correlación negativa de fondo** (≈ −1/(N−1)), y apenas cambia las correlaciones por pares (0,007 de media frente a un |ρ| de 0,052). Sale de la dependencia porque sus betas quedan algo por debajo de 1, es decir, **dejando un poco de mercado en el residuo**. D-35 y D-36 siguen siendo el residuo principal.
+
+> **Repetido en MIAX-246 (2026-12-26).** Las cifras anteriores eran de noviembre, con la caché incompleta (unas 33 monedas por fold; ahora, 38). Ahora además `mean` y `loo_mean` no usan en el factor las monedas de precio a saltos; `pca` y `loo_pca` no cambian y sirven de contraste. La mayor parte de las diferencias viene de la caché. **Las conclusiones son las mismas.**
 
 ---
 
@@ -48,40 +50,42 @@ Por eso, antes de ver los datos, lo esperable era: la dependencia exacta desapar
 
 ---
 
-## 4. Resultados (mediana de los 12 folds, ~33 monedas por fold)
+## 4. Resultados (mediana de los 12 folds, ~38 monedas por fold)
 
 | | `mean` | `loo_mean` | `pca` | `loo_pca` |
 |---|---|---|---|---|
-| ρ medio con signo (suelo −0,032) | −0,028 | −0,026 | −0,022 | −0,016 |
-| \|ρ\| medio | 0,056 | 0,054 | 0,059 | 0,054 |
-| Caída de la correlación (D-41) | 90,2 % | 90,6 % | 90,1 % | 90,4 % |
-| **Autovalor mínimo** | 0,002 | 0,024 | **0,000** | 0,040 |
-| Suma de residuos (`sum_ratio`) | 0,07 | 0,21 | 0,24 | 0,32 |
-| Mercado que queda en el residuo | 0,092 | 0,086 | 0,088 | 0,107 |
-| Beta media | 1,010 | 0,970 | 1,000 | 0,960 |
-| Cambio de la matriz frente al estándar | — | 0,008 | — | 0,009 |
+| ρ medio con signo (suelo −0,027) | −0,022 | −0,022 | −0,016 | −0,010 |
+| \|ρ\| medio | 0,052 | 0,051 | 0,056 | 0,051 |
+| Caída de la correlación (D-41) | 90,9 % | 91,0 % | 90,4 % | 90,5 % |
+| **Autovalor mínimo** | 0,001 | 0,024 | **0,000** | 0,047 |
+| Suma de residuos (`sum_ratio`) | 0,03 | 0,20 | 0,24 | 0,46 |
+| Mercado que queda en el residuo | 0,083 | 0,092 | 0,086 | 0,112 |
+| Beta media | 1,005 | 0,978 | 1,000 | 0,955 |
+| Cambio de la matriz frente al estándar | — | 0,007 | — | 0,011 |
+
+En `mean` y `loo_mean`, el suelo y `sum_ratio` se calculan solo con las monedas que entran en el factor: la suma cero solo se cumple entre ellas.
 
 Por fold:
-- **El PCA estándar es singular en 11 de 12 folds** (autovalor mínimo 0 exacto: sus residuos cumplen `Σ bᵢeᵢ = 0`, D-36; en 2024T3, 0,0008, casi singular). `loo_pca` lo arregla en los 12: entre 0,003 (2025T4) y 0,26 (2024T2).
-- **La media estándar está casi en 0** (de 0,0005 a 0,012; no es exacto porque train tiene huecos, D-35). `loo_mean` la supera en 9 de 12 folds, pero **no en 2025T1, 2025T2 y 2025T4**, donde sus betas son ≈ 0,99: con betas casi 1 el LOO vuelve a la dependencia, como predice §2.
-- El ρ medio con signo sigue cerca del suelo en todos los folds; `loo_pca` es el que más se aleja (hasta −0,005 en 2024T3), en parte porque deja más mercado en el residuo.
-- La caída de la correlación es la misma con y sin LOO (diferencias < 1 punto).
+- **El PCA estándar es singular en 11 de 12 folds** (autovalor mínimo 0 exacto: sus residuos cumplen `Σ bᵢeᵢ = 0`, D-36; en 2024T3, 0,0004, casi singular). `loo_pca` lo arregla en los 12: entre 0,007 (2025T4) y 0,30 (2024T2).
+- **La media estándar está casi en 0** (de 0 a 0,013; no es exacto porque train tiene huecos, D-35). `loo_mean` la supera en 11 de 12 folds, con valores de 0,006 a 0,062; la excepción es 2024T4, donde su beta media es 0,99: con betas casi 1 el LOO vuelve a la dependencia, como predice §2.
+- El ρ medio con signo sigue cerca del suelo en todos los folds con la media; `loo_pca` es el que más se aleja (hasta +0,005 en 2024T1), en parte porque deja más mercado en el residuo.
+- La caída de la correlación es la misma con y sin LOO (diferencias de 1,3 puntos como mucho). En 2025T4 es solo del 70 % con los cuatro modelos, por el desplome del 10 de octubre.
 
 ---
 
 ## 5. Qué significa para la Épica 4
 
-- **Grafo par a par (061–066):** el LOO **no cambia nada relevante**. Las correlaciones entre pares se mueven 0,008 de media, una séptima parte del |ρ| típico. Se puede seguir con D-35 o D-36.
-- **Métodos que usan todas las monedas a la vez (VAR, condicionar sobre todas en PCMCI):** con D-35/D-36 la matriz es singular o casi. `loo_pca` es la variante que la hace invertible en los 12 folds, pero con un autovalor mínimo pequeño (mediana 0,04): sigue haciendo falta regularizar, o quitar una moneda del sistema. `loo_mean` no es fiable para esto (2025).
+- **Grafo par a par (061–066):** el LOO **no cambia nada relevante**. Las correlaciones entre pares se mueven 0,007 de media, una séptima parte del |ρ| típico. Se puede seguir con D-35 o D-36.
+- **Métodos que usan todas las monedas a la vez (VAR, condicionar sobre todas en PCMCI):** con D-35/D-36 la matriz es singular o casi. `loo_pca` es la variante que la hace invertible en los 12 folds, pero con un autovalor mínimo pequeño (mediana 0,05): sigue haciendo falta regularizar, o quitar una moneda del sistema. `loo_mean` se queda en 0,01 o menos en tres folds (2024T4, 2025T2 y 2025T4), así que no es fiable para esto.
 - **La correlación negativa −1/(N−1) no es un defecto del factor elegido**, sino de restar un mercado estimado con las mismas monedas. Al interpretar aristas negativas pequeñas hay que compararlas con ese suelo (D-35, D-36), con o sin LOO.
-- **El coste del LOO** es dejar algo más de mercado en el residuo (beta media 0,96–0,97; con `loo_pca` la exposición sube de 0,088 a 0,107). Para lead-lag es justo lo que no se quiere: «todo sigue al mercado» (R2 de D-39).
+- **El coste del LOO** es dejar algo más de mercado en el residuo (beta media 0,96–0,98; la exposición sube de 0,083 a 0,092 con `loo_mean` y de 0,086 a 0,112 con `loo_pca`). Para lead-lag es justo lo que no se quiere: «todo sigue al mercado» (R2 de D-39).
 
 ---
 
 ## 6. Limitaciones
 
 - Solo 1 minuto y solo la beta por fold de 12 meses (D-43).
-- `min_eigenvalue` y `sum_ratio` usan los minutos con todas las monedas: de 21 000 (2023T3) a 121 000 (2024T4) por fold.
+- `min_eigenvalue` y `sum_ratio` usan los minutos con todas las monedas: de 15 000 (2023T3) a 121 000 (2024T4) por fold.
 - No se ha repetido el contraste de señal de MIAX-057 con el LOO; `study_signal` admite otros factores si hiciera falta.
 - El retraso respecto al mercado se trata en MIAX-216.
 

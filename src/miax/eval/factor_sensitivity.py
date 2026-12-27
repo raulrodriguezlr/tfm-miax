@@ -17,6 +17,7 @@ from miax.eval.beta_study import (
     TABLES_DIR,
     FactorFitError,
     FoldData,
+    fold_model,
     load_fold,
     project_fixed,
 )
@@ -201,7 +202,7 @@ def fold_residuals(fold: FoldData, make_model: Callable[[], FactorModel]) -> pd.
     """Residuos de test de un fold con el factor ajustado en train; `FactorFitError` si falla."""
     # El factor se ajusta solo con train (acaba antes de test_start) y test se proyecta
     # sin reajustar (D-03): los residuos de test no ven nada posterior al ajuste.
-    fit = project_fixed(make_model, fold.returns_train, fold.returns_test)
+    fit = project_fixed(fold_model(fold, make_model), fold.returns_train, fold.returns_test)
     if fit.n_failed:
         raise FactorFitError("ajuste del factor fallido")
     return fit.residuals

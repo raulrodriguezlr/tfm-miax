@@ -30,6 +30,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - La caché de velas cubre el año de entrenamiento de cada fold: `sync` baja por defecto 373 días antes del primer periodo de cada moneda (antes 7), y `load_fold` avisa cuando descarta una moneda que ya cotizaba porque falta su historia en la caché, en vez de quitarla en silencio. Hay que volver a sincronizar la caché (MIAX-230)
 
 ### Corregido · Épica 4 (grafo de lead-lag)
+- Las monedas cuyo precio se mueve a saltos de más del 0,5 % en algún mes del entrenamiento (PEPE en 2024 y JASMY en 2023T1) ya no entran en el factor de mercado, aunque siguen en el grafo. Desaparecen las relaciones falsas de 2024: PEPE deja de liderar esos trimestres y, de las relaciones de la correlación, sobrevive a PCMCI la mitad y no una de cada tres. La poda del grafo de correlación de 12 meses pasa a ser de 5 entrantes por moneda, sin suelo. Estas cifras sustituyen a las de los estudios anteriores que usaban ese factor (MIAX-246)
 - Repetidos con la caché completa los estudios de lead-lag: el suelo de peso por defecto de la poda (`prune_edges`) pasa de 0,015 a 0,010, el que elige la misma regla sobre 2022, y deja de aislar monedas en 2024; el placebo queda calibrado también en LUNA; la señal idiosincrática y la insensibilidad al factor se confirman (MIAX-231)
 - El fichero que pasa el grafo de un fold al modelo guarda con qué método y a qué intervalo se estimó, y dos grafos del mismo fold ya no se borran uno a otro; el retardo se puede leer en minutos (MIAX-234)
 

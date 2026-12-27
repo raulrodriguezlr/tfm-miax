@@ -47,7 +47,7 @@ Empieza en **MIAX-101**, que está libre. Mientras no se cierre, no avanza casi 
 | **Modelos y validación** | 101, 109, 131 a 133, 139, 140, 103 a 108 | Los rivales del grafo y las métricas |
 | **Cartera y web** | 143 a 151 con predicciones sintéticas; 238, 159 y 239 | El test económico listo cuando lleguen los modelos, y el diseño aprobado |
 
-La 246 necesita que los tres decidan qué hacer con las monedas de precio a saltos (PEPE). Hasta entonces la 087 y la 137 están paradas.
+La 246 ya está decidida (opción A: las monedas de precio a saltos no entran en el factor; ver ESTADO §2). Al integrarla, la 087 y la 137 dejan de estar paradas.
 
 ---
 
@@ -188,7 +188,7 @@ La 246 necesita que los tres decidan qué hacer con las monedas de precio a salt
 | MIAX-234 | [FIX] Contrato `B → C`, versión 2: el grafo guarda su **intervalo** y su **método**, y dos grafos del mismo fold no comparten fichero | 074 | Un grafo de correlación a 1 min y uno de PCMCI a 5 min del mismo fold se guardan los dos y se distinguen al cargarlos; un `lag` sin intervalo no se puede construir. Va **antes de 087 y 117** |
 | MIAX-236 | Robustez del escalado por volatilidad ante saltos bruscos (ventana adaptativa o EWMA) | 064, 075 | El `xfail` estricto de `test_lead_lag_recovery.py` pasa a verde sin tocar su cota, o queda escrito por qué se acepta el límite; se mide si cambian las aristas de 2022T2 y 2022T4 |
 | MIAX-237 | Explicar 2024T1: por qué sale con densidad 0,88, un 61-73 % de aristas compatibles con Epps y PEPE con el 25 % de la fuerza | 070, 072, 073 | Una causa medida (un evento, unas pocas monedas o un cambio de mercado) o la constancia de que no se encuentra, con lo probado |
-| MIAX-246 | **[DECISIÓN DE LOS TRES]** Qué hacer con las monedas de precio a saltos dentro del factor de mercado: sacarlas del factor a partir de un salto (recomendado, medido solo con train), usar la mediana o no tocar nada | 237 | Opción elegida entre los tres con `docs/datos/2024t1.md` delante; si cambia el factor, aplicada en un solo sitio, con test de que el salto se mide sin datos de test, y repetidos los estudios que cambien. Va **antes de 087** |
+| MIAX-246 | **[DECIDIDO: opción A, límite de 50 pb mes a mes]** Qué hacer con las monedas de precio a saltos dentro del factor de mercado: sacarlas del factor a partir de un salto (recomendado, medido solo con train), usar la mediana o no tocar nada | 237 | Opción elegida entre los tres con `docs/datos/2024t1.md` delante; si cambia el factor, aplicada en un solo sitio, con test de que el salto se mide sin datos de test, y repetidos los estudios que cambien. Va **antes de 087** |
 | MIAX-199 | [APARCADO, ver Épica 14] [EXPLORATORIO] Lead-lag entre series asíncronas solo en ventanas de solape (Hayashi-Yoshida + FDR) | 069, 065, 210 | Lead-lag cripto ↔ serie externa sin sesgo por huecos, con p-valores corregidos y figura |
 
 ---

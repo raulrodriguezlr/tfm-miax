@@ -16,6 +16,7 @@ import pandas as pd
 from miax.eval.beta_study import (
     TABLES_DIR,
     FoldData,
+    fold_model,
     horizon_residuals,
     load_fold,
     project_fixed,
@@ -321,7 +322,7 @@ def _fold_epps(
         min_shift_rows=min_shift_rows,
         base_dir=base_dir,
     )
-    fit = project_fixed(MeanFactor, fold.returns_train, fold.returns_test)
+    fit = project_fixed(fold_model(fold, MeanFactor), fold.returns_train, fold.returns_test)
     # El mismo escalado causal que usa `lead_lag_pvalues` para las aristas (solo minutos pasados).
     scaled = scale_by_past_volatility(
         fit.residuals, DEFAULT_VOL_WINDOW, min_periods=DEFAULT_VOL_MIN_PERIODS

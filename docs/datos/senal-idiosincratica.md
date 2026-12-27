@@ -67,12 +67,11 @@ Que pase este filtro es **necesario, no suficiente**. No dice si la señal es gr
 
 ## 4. Lo medido
 
-Ejecución completa el 2026-11-23 (`python -m miax.eval idio-signal`), que sale con código 0.
+> **Repetido en MIAX-246 (2026-12-26)** con la caché completa y sin las monedas de precio a saltos en el factor media. Las cifras de esta sección son las nuevas, salvo §4.3. Las anteriores eran del 2026-11-23, con la caché incompleta (CLAUDE.md §11) y 28–35 monedas por fold, así que **cambian por las dos cosas a la vez**. La decisión no cambia.
 
-> **Repetido el 2026-12-08 (MIAX-231) con la caché completa** (CLAUDE.md §11): 31–39 monedas por fold en vez de 28–35. La decisión no cambia: **señal en 12 de 12 folds** con la media y con el PCA a 1 minuto, con p mínimo (0,01) en todos. Las cifras de esta sección son de la primera ejecución.
-- **Duración:** 49 minutos, construyendo los 12 paneles de fold, que no estaban en caché. Una fila a 1 minuto tarda unos 40 s.
-- **Monedas y filas:** entran de 28 a 35 monedas por fold y 131 760 minutos de test (26 352 a 5 min y 8 784 a 15 min).
+- **Monedas y filas:** entran de 31 a 39 monedas por fold y 131 760 minutos de test de mediana (26 352 a 5 min y 8 784 a 15 min).
 - **Errores:** ninguna fila tiene error.
+- **Duración:** 83 minutos, con otros estudios corriendo a la vez.
 
 ### 4.1. Resultado por horizonte y factor (`idio_signal_by_fold.csv`, mediana de los 12 folds)
 
@@ -82,24 +81,28 @@ Ejecución completa el 2026-11-23 (`python -m miax.eval idio-signal`), que sale 
 
 | Horizonte | Factor | Folds con p < 0,05 | rms cruzado | rms azar | cociente cruzado | cociente asimetría | rms propio | 1.er autovalor / N | autovalores sobre MP |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1m | BTC | 12 | 0,0101 | 0,0028 | 13,1 | 12,9 | 0,037 | 0,38 | 2 |
-| 1m | media | **12** | 0,0071 | 0,0028 | 6,5 | 5,9 | 0,051 | 0,077 | 9,5 |
-| 1m | PCA | **12** | 0,0071 | 0,0028 | 6,5 | 5,9 | 0,052 | 0,079 | 10 |
-| 5m | media | 12 | 0,0102 | 0,0063 | 2,7 | 2,3 | 0,030 | 0,087 | 8 |
-| 5m | PCA | 12 | 0,0101 | 0,0063 | 2,6 | 2,3 | 0,030 | 0,089 | 8 |
-| 15m | media | 12 | 0,0151 | 0,0109 | 1,9 | 1,8 | 0,032 | 0,092 | 7 |
-| 15m | PCA | 12 | 0,0151 | 0,0109 | 1,9 | 1,7 | 0,032 | 0,095 | 7 |
+| 1m | BTC | 12 | 0,0101 | 0,0028 | 13,1 | 12,9 | 0,035 | 0,369 | 3 |
+| 1m | media | **12** | 0,0070 | 0,0028 | 6,2 | 5,5 | 0,051 | 0,069 | 10 |
+| 1m | PCA | **12** | 0,0070 | 0,0028 | 6,2 | 5,5 | 0,052 | 0,075 | 10 |
+| 5m | BTC | 12 | 0,0131 | 0,0062 | 4,1 | 3,0 | 0,026 | 0,440 | 3 |
+| 5m | media | 12 | 0,0102 | 0,0063 | 2,7 | 2,3 | 0,031 | 0,078 | 8,5 |
+| 5m | PCA | 12 | 0,0102 | 0,0063 | 2,6 | 2,2 | 0,031 | 0,086 | 8,5 |
+| 15m | BTC | 12 | 0,0176 | 0,0107 | 2,7 | 1,9 | 0,029 | 0,458 | 2,5 |
+| 15m | media | 12 | 0,0150 | 0,0109 | 2,0 | 1,7 | 0,033 | 0,090 | 8 |
+| 15m | PCA | 12 | 0,0148 | 0,0109 | 1,8 | 1,6 | 0,033 | 0,094 | 7,5 |
 
-Los 108 p-valores (cruzado, propio y asimetría) son 0,01, el mínimo posible con 99 desplazamientos. BTC a 5 y 15 min también sale significativo en los 12 folds.
+Los 108 p-valores del estadístico cruzado son 0,01, el mínimo posible con 99 desplazamientos. También los del propio y los de la asimetría, menos uno de asimetría (BTC a 15 min en 2023T3), que es 0,02.
 
 ### 4.2. Un evento extremo puede dominar el fold: 2025T4
 
-En 2025T4 el cociente cruzado es **4262** con la media y **4704** con el PCA. En el resto de folds va de 3 a 26.
-- **Causa:** el crash del **10 de octubre de 2025**. Los peores minutos (21:19 a 21:29 UTC) tienen residuos de hasta **239 desviaciones típicas**.
+En 2025T4 el cociente cruzado es **4539** con la media y **4943** con el PCA. En el resto de folds va de 3 a 24.
+- **Causa:** el crash del **10 de octubre de 2025**. Los peores minutos (21:19 a 21:29 UTC) tienen residuos de hasta **234 desviaciones típicas**.
 - **Por qué pesa tanto:** la correlación de Pearson sobre retornos sin recortar (D-22) se la llevan esos pocos minutos.
-- **Lo que queda sin él:** quitando el 10 y el 11 de octubre, el rms cruzado de ese fold a 1 retardo baja de 0,187 a 0,014.
+- **Lo que queda sin él:** quitando el 10 y el 11 de octubre, el rms cruzado de ese fold a 1 retardo baja de 0,193 a 0,013 (medido en el cuaderno de la Épica 3).
 
 ### 4.3. Sensibilidad a los minutos extremos (prueba de humo, fuera del pipeline)
+
+> **Esta prueba es de la primera ejecución (2026-11-23) y no se ha repetido** con la caché completa ni con el factor nuevo.
 
 Para ver si la señal la fabrican unos pocos minutos, se repitió el cálculo a 1 minuto con la media y el PCA en los 12 folds:
 - quitando los minutos en que alguna moneda tiene un residuo de más de 10 desviaciones (≈ 1050 minutos por fold, el 0,8 %);
@@ -128,13 +131,13 @@ Regla de la §2 aplicada tal cual a `idio_signal_decision.csv`: con la media y c
 
 Cómo leerlo:
 - **Es real pero pequeña.**
-  - La correlación típica entre el pasado de una moneda y el presente de otra es de 0,006–0,007. El azar da 0,003.
+  - La correlación típica entre el pasado de una moneda y el presente de otra es de 0,007. El azar da 0,003.
   - Una correlación de 0,007 explica un 0,005 % de la varianza de un par. El grafo tendrá que agregar muchas relaciones pequeñas, y el test económico lo tendrá difícil a 1 minuto (D-39).
 - **Tiene dirección:** la asimetría también sale en los 12 folds, así que no es solo el eco de que las monedas se mueven juntas y cada una se parece a su pasado.
 - **El pasado propio pesa más que el cruzado:** rms de 0,05 frente a 0,007. El baseline univariante (§5.5 del README) parte con ventaja, y el grafo tiene que superarlo.
-- **Se debilita con el horizonte** (cociente 6,5 a 1 min, 2,7 a 5 min y 1,9 a 15 min), pero sigue en los 12 folds.
-- **Queda estructura en el mismo minuto:** con la media o el PCA, el primer autovalor de los residuos es el 8 % de N (1/N ≈ 3 %), y entre 7 y 10 autovalores superan el borde de Marchenko-Pastur. Son sectores o factores secundarios que el factor único no quita (punto (c) de MIAX-055).
-- **Con BTC la señal es mayor, pero no es idiosincrática:** su residuo conserva el mercado (primer autovalor del 38 %, MIAX-055).
+- **Se debilita con el horizonte** (cociente 6,2 a 1 min, 2,7 a 5 min y 2,0 a 15 min con la media), pero sigue en los 12 folds.
+- **Queda estructura en el mismo minuto:** con la media o el PCA, el primer autovalor de los residuos es del 7 al 9 % de N (1/N ≈ 3 %), y entre 7 y 10 autovalores superan el borde de Marchenko-Pastur. Son sectores o factores secundarios que el factor único no quita (punto (c) de MIAX-055).
+- **Con BTC la señal es mayor, pero no es idiosincrática:** su residuo conserva el mercado (primer autovalor del 37 %, MIAX-055).
 - **Para la Épica 4:** un solo evento como el del 10-oct-2025 puede multiplicar el estadístico por mil. Los p-valores por par (064) y la sensibilidad de las colas (D-22) tienen que contar con ello.
 
 ---

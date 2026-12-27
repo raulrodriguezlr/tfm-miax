@@ -338,3 +338,41 @@ def test_cli_loo_factor_invalid_arguments_exit_2(
 
     monkeypatch.setattr(cli, "compare_loo", must_not_run)
     assert cli.main(argv) == 2
+
+
+# --- monedas fuera del factor (MIAX-246) ---
+
+
+def test_model_metrics_with_excluded_coins() -> None:
+    """El floor y sum_ratio se miden solo sobre las monedas que entran en la media."""
+    fold = _fold(pd.Timestamp("2023-04-01", tz="UTC"))
+    out = SYMS[:2]
+    model = MAKERS["mean"]().excluding(out).fit(fold.returns_train)
+    metrics, corr = _model_metrics(model, fold.returns_test, min_obs=MIN_OBS, excluded=out)
+    assert metrics["n_symbols"] == N_COINS == len(corr)
+    assert metrics["floor"] == pytest.approx(-1 / (N_COINS - len(out) - 1))
+    assert metrics["sum_ratio"] < 1e-8
+    # Control: contando las excluidas, la suma de residuos ya no es cero.
+    everything, _ = _model_metrics(model, fold.returns_test, min_obs=MIN_OBS)
+    assert everything["sum_ratio"] > 1e-3
+
+
+def test_compare_loo_exclusion_only_affects_mean_factors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con excluidas cambian los factores media; PCA y LOO-PCA quedan igual."""
+    results = {}
+    for excluded in ((), (SYMS[0],)):
+        monkeypatch.setattr(
+            study,
+            "load_fold",
+            lambda start, excluded=excluded, **kw: _fold(start)._replace(factor_excluded=excluded),
+        )
+        results[excluded] = _run().folds.set_index(["fold", "model"])[METRIC_COLUMNS]
+    base, out = results[()], results[(SYMS[0],)]
+    for name in ("pca", "loo_pca"):
+        pd.testing.assert_frame_equal(
+            base.xs(name, level="model"), out.xs(name, level="model"), check_exact=True
+        )
+    mean = out.xs("mean", level="model")
+    assert mean["floor"].to_numpy() == pytest.approx(-1 / (N_COINS - 2))
+    assert (mean["sum_ratio"] < 1e-8).all()
+    assert not base.xs("loo_mean", level="model").equals(out.xs("loo_mean", level="model"))
