@@ -102,7 +102,21 @@ La causa a 1 minuto está en [2024t1.md](2024t1.md) (MIAX-237).
 - **Los folds no son independientes:** los trains de 12 meses se solapan, así que tres trimestres seguidos raros comparten meses.
 - Los residuos son **dentro de muestra**: el factor se ajusta con esos mismos datos.
 
-## 7. Qué no responde
+## 7. La figura para la memoria (MIAX-089)
 
-- Por qué cae cada arista concreta (086), su figura (089), la poda del grafo de PCMCI (235) ni el grafo guardado por fold (087).
+```bash
+python -m miax.viz causal-graph --test 2025-01-01 --pairs-table reports/tables/pcmci_vs_corr_pairs.csv
+```
+
+Deja `reports/figures/causal_graph_2025-01-01_5m.png` y `.pdf` (no se versionan) en unos segundos. Sin `--pairs-table` calcula antes los 12 trimestres: unos 14 minutos con `--jobs 6`, y bastante más en serie.
+
+- **(a) y (b):** el grafo de correlación (`simple`) y el de PCMCI del mismo trimestre, con cada moneda en el mismo sitio. En azul, las relaciones que sobreviven; en naranja, las que caen; en verde, las nuevas.
+- **(c):** el recuento de la sección 3 en los 12 trimestres, con el porcentaje que sobrevive.
+- **Cómo se lee:** la flecha va de la moneda que adelanta a la que sigue, el grosor es la fuerza de la relación y el círculo crece con todo lo que la moneda adelanta. Las escalas son las mismas en (a) y (b).
+
+En 2025T1 se pasa de 242 relaciones a 167: sobreviven 129, caen 113 y aparecen 38. La nota al pie recuerda lo de la sección 6: que una relación caiga no demuestra que fuera falsa.
+
+## 8. Qué no responde
+
+- Por qué cae cada arista concreta (086), la poda del grafo de PCMCI (235) ni el grafo guardado por fold (087).
 - Qué método da mejores predicciones: eso lo dicen los modelos.
