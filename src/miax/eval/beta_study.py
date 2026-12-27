@@ -21,6 +21,7 @@ from miax.features.factor_pca import PcaFactor
 from miax.features.panel import Panel
 from miax.features.panel_store import PANEL_DIR, cached_panel
 from miax.features.resample import bar_factor, horizon_returns_from_cache
+from miax.features.tick import DEFAULT_MAX_TICK_BPS, coarse_tick_symbols
 from miax.ingest.klines import DAY_MS
 from miax.ingest.store import DEFAULT_BASE_DIR, cache_bounds
 from miax.ingest.universe import load_universe, to_ms
@@ -177,6 +178,15 @@ def _project_parts(
     return [ResidualFit(residuals, factor, 1, 0, betas) for residuals, factor in projected]
 
 
+def fold_model(fold: FoldData, make_model: Callable[[], FactorModel]) -> Callable[[], FactorModel]:
+    """Fabrica del modelo con las monedas excluidas del factor en el fold (MIAX-246)."""
+
+    def make() -> FactorModel:
+        return make_model().excluding(fold.factor_excluded)
+
+    return make
+
+
 def horizon_residuals(
     fold: FoldData,
     make_model: Callable[[], FactorModel],
@@ -210,7 +220,7 @@ def horizon_residuals(
         else:
             targets.append(returns_between(fold.test_start, fold.test_end))
     # Sin fuga: cada tramo se proyecta por separado, asi los retardos de test no leen train.
-    fits = _project_parts(make_model, train, targets)
+    fits = _project_parts(fold_model(fold, make_model), train, targets)
     for fit in fits:
         if fit.n_failed:
             raise FactorFitError(f"ajuste del factor a {horizon} fallido")
@@ -408,6 +418,7 @@ class FoldData(NamedTuple):
     train_start: pd.Timestamp
     test_start: pd.Timestamp
     test_end: pd.Timestamp
+    factor_excluded: tuple[str, ...] = ()
 
 
 def drop_symbols(fold: FoldData, symbols: Iterable[str]) -> FoldData:
@@ -418,6 +429,7 @@ def drop_symbols(fold: FoldData, symbols: Iterable[str]) -> FoldData:
         kept=kept,
         returns_train=fold.returns_train[kept],
         returns_test=fold.returns_test[kept],
+        factor_excluded=tuple(s for s in fold.factor_excluded if s not in removed),
     )
 
 
@@ -471,6 +483,7 @@ def load_fold_with_panel(
     rebuild: bool = False,
     base_dir: str | Path = DEFAULT_BASE_DIR,
     cache_dir: str | Path = PANEL_DIR,
+    max_tick_bps: float | None = DEFAULT_MAX_TICK_BPS,
 ) -> tuple[FoldData, Panel]:
     """Como `load_fold`, y ademas el panel de 1 min de `[train_start, test_end)` ya cargado.
 
@@ -500,6 +513,20 @@ def load_fold_with_panel(
     logger.info("Fold %s: %d monedas con datos suficientes en train", label, len(kept))
     _warn_missing_history(label, universe, symbols, kept, train_start, base_dir=base_dir)
     returns = panel.features["return"][kept]
+    excluded: tuple[str, ...] = ()
+    if max_tick_bps is not None:
+        # Sin fuga: el salto se mide solo en [train_start, test_start), antes del test.
+        excluded = coarse_tick_symbols(
+            kept, train_start, start, max_tick_bps=max_tick_bps, base_dir=base_dir
+        )
+    if excluded:
+        logger.info(
+            "Fold %s: %d monedas fuera del factor por salto de precio > %g pb en train: %s",
+            label,
+            len(excluded),
+            max_tick_bps,
+            ", ".join(excluded),
+        )
     fold = FoldData(
         label,
         symbols,
@@ -510,6 +537,7 @@ def load_fold_with_panel(
         train_start,
         start,
         test_end,
+        excluded,
     )
     return fold, panel
 
@@ -524,6 +552,7 @@ def load_fold(
     rebuild: bool = False,
     base_dir: str | Path = DEFAULT_BASE_DIR,
     cache_dir: str | Path = PANEL_DIR,
+    max_tick_bps: float | None = DEFAULT_MAX_TICK_BPS,
 ) -> FoldData:
     """Carga los retornos de 1 min de train y test de un fold, solo con monedas validas en train."""
     fold, _ = load_fold_with_panel(
@@ -535,6 +564,7 @@ def load_fold(
         rebuild=rebuild,
         base_dir=base_dir,
         cache_dir=cache_dir,
+        max_tick_bps=max_tick_bps,
     )
     return fold
 
@@ -732,7 +762,7 @@ def compare_schemes(
             fold.returns_train,
             fold.returns_test,
             horizon_train,
-            makers,
+            {name: fold_model(fold, make) for name, make in makers.items()},
             windows,
             (fold.test_start, fold.test_end),
             step_days=step_days,

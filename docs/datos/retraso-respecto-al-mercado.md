@@ -2,7 +2,7 @@
 
 Control de robustez D-39 (b), MIAX-216. Al residualizar, a cada moneda se le quita el mercado **del mismo minuto** (D-34, D-35, D-36). Si una moneda reacciona tarde, en su residuo queda el mercado de los minutos anteriores, y el lead-lag podría ser solo eso: «el mercado se movió y esta moneda llegó tarde» (riesgo R2). Aquí se quita también ese retraso y se repite el contraste de señal de MIAX-057.
 
-> **Resultado:** **la señal sobrevive.** Con los residuos sin retraso, la señal cruzada sale en **12 de 12 folds** con la media y con el PCA (regla de D-44, fijada antes de ver los datos), y su tamaño apenas cambia (ratio frente al azar 6,5 → 6,4). El retraso respecto al mercado solo es sistemático con el factor **BTC** (γ ≈ 0,05 en los 12 folds); con la media y el PCA es prácticamente cero. D-34, D-35 y D-36 siguen siendo el residuo principal.
+> **Resultado:** **la señal sobrevive.** Con los residuos sin retraso, la señal cruzada sale en **12 de 12 folds** con la media y con el PCA (regla de D-44, fijada antes de ver los datos), y su tamaño apenas cambia (ratio frente al azar 6,2 → 5,9 con la media y 6,2 → 6,0 con el PCA). El retraso respecto al mercado solo es sistemático con el factor **BTC** (γ ≈ 0,05 en los 12 folds); con la media y el PCA es prácticamente cero. D-34, D-35 y D-36 siguen siendo el residuo principal.
 
 ---
 
@@ -34,32 +34,35 @@ Residuo sin retraso: `e_i(t) − Σ_ℓ γ_iℓ · f(t−ℓ)`.
 
 ## 3. Resultados
 
+> **Repetido en MIAX-246 (2026-12-26)** con la caché completa y sin las monedas de precio a saltos en el factor media. Las cifras anteriores eran de noviembre, con la caché incompleta (CLAUDE.md §11), así que cambian por las dos cosas. Las conclusiones son las mismas.
+
 ### 3.1. ¿Hay retraso respecto al mercado? (mediana de los 12 folds)
 
 | | `btc` | `btc_lag` | `mean` | `mean_lag` | `pca` | `pca_lag` |
 |---|---|---|---|---|---|---|
-| `corr(e(t), f(t−1))` con signo | **+0,027** | −0,005 | −0,004 | −0,004 | −0,004 | −0,005 |
-| \|`corr(e(t), f(t−1))`\| | 0,027 | 0,014 | 0,021 | 0,019 | 0,022 | 0,022 |
-| \|`corr(e(t), f(t−2))`\| | 0,006 | 0,006 | 0,007 | 0,010 | 0,007 | 0,009 |
-| `γ` del retardo 1 (train) | — | **0,051** | — | −0,001 | — | 0,000 |
-| Varianza quitada | 0,342 | 0,342 | 0,604 | 0,601 | 0,600 | 0,598 |
+| `corr(e(t), f(t−1))` con signo | +0,026 | −0,006 | −0,004 | 0,000 | −0,003 | −0,006 |
+| \|`corr(e(t), f(t−1))`\| | 0,026 | 0,014 | 0,021 | 0,019 | 0,021 | 0,020 |
+| \|`corr(e(t), f(t−2))`\| | 0,006 | 0,006 | 0,008 | 0,010 | 0,009 | 0,009 |
+| `γ` del retardo 1 (train) | — | 0,056 | — | −0,002 | — | −0,001 |
+| Varianza quitada | 0,328 | 0,328 | 0,614 | 0,614 | 0,614 | 0,614 |
 
-- **Con BTC el retraso es real:** la correlación con el BTC del minuto anterior es positiva en los 12 folds (de +0,007 a +0,109), con `γ` entre 0,035 y 0,081. La versión sin retraso la quita fuera de muestra (con signo, +0,027 → −0,005; en valor absoluto baja en 10 de 12 folds). Es lo que vio MIAX-053.
-- **Con la media y el PCA no hay retraso sistemático:** la correlación con signo es ≈ 0 y las `γ` de train también. El 0,02 en valor absoluto son monedas con signos distintos que **no se repiten de train a test**: corregirlo apenas lo baja (6 y 7 de 12 folds), y en algún fold lo empeora (PCA en 2024T3–T4). Tiene sentido: la media y el PCA ya incluyen a las monedas lentas, así que el factor «llega tarde» con ellas.
-- Retardos 2 a 5: ≈ 0 en todos los casos.
+- **Con BTC el retraso es real:** la correlación con el BTC del minuto anterior es positiva en los 12 folds (de +0,007 a +0,108), con `γ` entre 0,037 y 0,099. La versión sin retraso la quita fuera de muestra (con signo, +0,026 → −0,006; en valor absoluto baja en 9 de 12 folds). Es lo que vio MIAX-053.
+- **Con la media y el PCA no hay retraso sistemático:** la correlación con signo es ≈ 0 y las `γ` de train, en la mediana, también. El 0,02 en valor absoluto son monedas con signos distintos que **no se repiten de train a test**: corregirlo apenas lo baja (6 y 7 de 12 folds), y en algún fold lo empeora (PCA en 2024T3–T4). Tiene sentido: la media y el PCA ya incluyen a las monedas lentas, así que el factor «llega tarde» con ellas.
+- **El PCA se sale algo de la norma de 2024T2 a 2024T4:** ahí su `γ` va de 0,014 a 0,020, cuando la de la media es ≈ 0. Son folds en los que el PCA sigue incluyendo a PEPE (la MIAX-246 solo cambió la media), pero no se ha medido si esa es la causa.
+- Retardos 2 a 5: ≈ 0 con signo en todos los casos.
 - La varianza que quita la corrección es despreciable (< 0,001 en la mediana).
 
 ### 3.2. ¿Sobrevive el lead-lag?
 
 | Factor | Folds con `p_cross < 0,05` | Ratio cruzado frente al azar (mediana) | Ratio propio | Ratio de asimetría |
 |---|---|---|---|---|
-| `mean` (057) | 12 / 12 | 6,48 | 341 | 5,90 |
-| **`mean_lag`** | **12 / 12** | **6,35** | 365 | 5,69 |
-| `pca` (057) | 12 / 12 | 6,48 | 354 | 5,90 |
-| **`pca_lag`** | **12 / 12** | **6,43** | 359 | 6,07 |
-| `btc` (referencia) | 12 / 12 | 13,10 | 172 | 12,92 |
+| `mean` (057) | 12 / 12 | 6,16 | 342 | 5,48 |
+| **`mean_lag`** | **12 / 12** | **5,86** | 355 | 5,19 |
+| `pca` (057) | 12 / 12 | 6,22 | 345 | 5,49 |
+| **`pca_lag`** | **12 / 12** | **5,96** | 347 | 5,30 |
+| `btc` (referencia) | 12 / 12 | 13,07 | 159 | 12,88 |
 
-**Veredicto con la regla de D-44: queda señal** con los residuos sin retraso (y, como en 057, con los de siempre). El ratio cruzado cambia un 2 % como mucho. 2025T4 sigue dominado por el desplome del 10 de octubre, como en 057.
+**Veredicto con la regla de D-44: queda señal** con los residuos sin retraso (y, como en 057, con los de siempre). La mediana del ratio cruzado baja un 5 % como mucho. 2025T4 sigue dominado por el desplome del 10 de octubre, como en 057.
 
 ---
 
@@ -75,7 +78,7 @@ Residuo sin retraso: `e_i(t) − Σ_ℓ γ_iℓ · f(t−ℓ)`.
 ## 5. Limitaciones
 
 - Solo 1 minuto y la beta por fold de 12 meses (D-43).
-- `γ` fijas por fold: si el retraso cambia dentro del año, no se recoge (con BTC baja de 0,06–0,08 en 2023 a 0,035–0,05 en 2025).
+- `γ` fijas por fold: si el retraso cambia dentro del año, no se recoge (con BTC baja de 0,06–0,10 en 2023 a 0,04–0,05 en 2025).
 - Una moneda sin 1000 minutos completos (residuo y los 5 retardos) en train queda fuera de la versión sin retraso; en los 12 folds no ha pasado con ninguna (solo BTC con el factor BTC, cuyo residuo ya es vacío por D-34).
 - No se ha combinado con el factor sin la propia moneda (MIAX-215).
 

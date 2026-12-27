@@ -25,6 +25,7 @@ Las cuatro entradas de cada moneda en la hora `t`:
 
 - **La fila `t` solo usa minutos de `(t - H, t]`** o anteriores: nada posterior a `t` (D-19).
 - El factor de mercado se ajusta solo con el entrenamiento y se aplica a todo lo demás sin volver a ajustarlo.
+- **Desde la MIAX-246, las monedas de precio a saltos no entran en ese factor** (PEPE en los cuatro trimestres de 2024 y en 2025T1; JASMY en 2023T1). Siguen en el dataset, con su respuesta. En esos seis trimestres cambian las respuestas de todas las monedas, así que las predicciones guardadas antes hay que repetirlas.
 - Una barra con menos de la mitad de sus minutos se deja vacía.
 - **Los datos salen sin escalar.** El residuo ronda la milésima y la actividad la unidad, así que cada modelo tiene que escalar. La escala se calcula solo con el entrenamiento.
 

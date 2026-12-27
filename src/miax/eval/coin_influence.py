@@ -20,9 +20,10 @@ from miax.eval.factor_sensitivity import fold_residuals, returns_edges
 from miax.eval.loo_factor import DEFAULT_TESTS
 from miax.features.factor_mean import MeanFactor
 from miax.features.panel_store import PANEL_DIR
+from miax.features.tick import price_tick_share
 from miax.graph.significance import DEFAULT_VOL_WINDOW, scale_residuals
-from miax.ingest.store import DEFAULT_BASE_DIR, load_klines
-from miax.ingest.universe import load_universe, to_ms
+from miax.ingest.store import DEFAULT_BASE_DIR
+from miax.ingest.universe import load_universe
 from miax.utils.io import resolve_repo_path
 from miax.utils.logging import get_logger
 from miax.utils.parallel import run_bounded
@@ -69,46 +70,6 @@ class CoinInfluenceResult(NamedTuple):
 
     coins: pd.DataFrame
     folds: pd.DataFrame
-
-
-def price_tick_share(
-    symbols: Sequence[str],
-    start: pd.Timestamp,
-    end: pd.Timestamp,
-    *,
-    base_dir: str | Path = DEFAULT_BASE_DIR,
-    rel_tolerance: float = 1e-9,
-) -> pd.Series:
-    """Mediana por meses UTC de `[start, end)` del salto minimo no nulo entre el cierre mediano, pb.
-
-    Un salto menor que `rel_tolerance` veces la mediana es redondeo; `NaN` sin ningun salto.
-    """
-    out = pd.Series(np.nan, index=pd.Index(list(symbols), name="symbol"), name="tick_bps")
-    for symbol in symbols:
-        # Sin fuga: descriptivo del mismo periodo que las aristas, no entra en ningun ajuste;
-        # `end - 1` deja fuera la vela que abre en `end`.
-        candles = load_klines(
-            symbol,
-            "1m",
-            base_dir=base_dir,
-            start_ms=to_ms(start),
-            end_ms=to_ms(end) - 1,
-            columns=["close"],
-        )
-        candles = candles[np.isfinite(candles["close"]) & (candles["close"] > 0)]
-        # Por mes: Binance cambia el salto a mitad de trimestre y el fino taparia al resto.
-        month = pd.to_datetime(candles["open_time"], unit="ms").dt.to_period("M")
-        shares: list[float] = []
-        for _, values in candles["close"].groupby(month):
-            close = values.to_numpy(dtype="float64")
-            median = float(np.median(close))
-            steps = np.abs(np.diff(close))
-            steps = steps[steps > rel_tolerance * median]
-            if steps.size:
-                shares.append(float(steps.min()) / median * 1e4)
-        if shares:
-            out[symbol] = float(np.median(shares))
-    return out
 
 
 def _graph_task(residuals: pd.DataFrame, params: dict[str, object]) -> _Graph:
@@ -305,6 +266,8 @@ def study_coin_influence(
 
     def tasks() -> Iterator[tuple[_Key, pd.DataFrame]]:
         for test_start in starts:
+            # `max_tick_bps=None`: este estudio mide la influencia de las monedas de precio a
+            # saltos dentro del factor, asi que no se pueden sacar de el antes.
             fold: FoldData = load_fold(
                 test_start,
                 universe=frame,
@@ -314,6 +277,7 @@ def study_coin_influence(
                 rebuild=rebuild,
                 base_dir=base_dir,
                 cache_dir=cache_dir,
+                max_tick_bps=None,
             )
             tested = [s for s in fold.kept if wanted is None or s in wanted]
             found.update(tested)
@@ -382,6 +346,7 @@ def study_monthly_influence(
     params = _graph_params(
         symbols, jobs, alpha, fdr_method, max_lag, n_shifts, min_obs, min_shift_rows
     )
+    # `max_tick_bps=None`: como en `study_coin_influence`, todas las monedas entran en el factor.
     fold: FoldData = load_fold(
         pd.Timestamp(test, tz="UTC"),
         universe=load_universe() if universe is None else universe,
@@ -391,6 +356,7 @@ def study_monthly_influence(
         rebuild=rebuild,
         base_dir=base_dir,
         cache_dir=cache_dir,
+        max_tick_bps=None,
     )
     wanted = set(symbols)
     tested = [s for s in fold.kept if s in wanted]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import Self
 
 import numpy as np
@@ -91,6 +92,10 @@ class FactorModel(ABC):
 
         Solo admite ndarray, DataFrame/Series, dict, list/tuple y escalares.
         """
+
+    def excluding(self, symbols: Iterable[str]) -> Self:
+        """Saca esas monedas de la media; los modelos que no promedian monedas la ignoran."""
+        return self
 
     def fit(self, returns: pd.DataFrame) -> Self:
         """Ajusta el modelo; llamar solo con datos de train."""

@@ -13,7 +13,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import TABLES_DIR, load_fold, residual_diagnostics
+from miax.eval.beta_study import TABLES_DIR, fold_model, load_fold, residual_diagnostics
 from miax.features.correlation import (
     explained_variance,
     off_diagonal,
@@ -86,8 +86,12 @@ def _model_metrics(
     returns_test: pd.DataFrame,
     *,
     min_obs: int,
+    excluded: Sequence[str] = (),
 ) -> tuple[dict[str, float], pd.DataFrame]:
-    """Metricas de un modelo ya ajustado, medidas en test, y su matriz de correlacion residual."""
+    """Metricas de un modelo ya ajustado, medidas en test, y su matriz de correlacion residual.
+
+    Las excluidas de la media del factor no cuentan en floor ni en sum_ratio.
+    """
     # El modelo se ajusto solo con train: aqui solo se proyecta test, sin reajustar (D-03).
     residuals = model.transform(returns_test)
     market = model.factors(returns_test).iloc[:, 0].rename("factor")
@@ -98,7 +102,9 @@ def _model_metrics(
     pairs = off_diagonal(corr)
     out: dict[str, float] = dict.fromkeys(METRIC_COLUMNS, np.nan)
     out["n_symbols"] = float(n)
-    out["floor"] = -1.0 / (n - 1)
+    averaged = [s for s in corr.columns if s not in set(excluded)]
+    if len(averaged) > 1:
+        out["floor"] = -1.0 / (len(averaged) - 1)
     out["pair_mean"] = float(np.nanmean(pairs))
     out["pair_abs_mean"] = float(np.nanmean(np.abs(pairs)))
     out["correlation_drop"] = float(
@@ -113,9 +119,9 @@ def _model_metrics(
     out["n_complete_rows"] = float(len(complete))
     if len(complete) >= min_obs:
         # Desviacion de la suma de residuos frente a la de residuos independientes: ~0 si suman 0.
-        total_std = float(complete.sum(axis=1).std())
-        independent_std = float(np.sqrt(complete.var().sum()))
-        if independent_std > 0:
+        total_std = float(complete[averaged].sum(axis=1).std())
+        independent_std = float(np.sqrt(complete[averaged].var().sum()))
+        if len(averaged) > 1 and independent_std > 0:
             out["sum_ratio"] = total_std / independent_std
         # Principal con filas completas: es PSD; por pares, los huecos la vuelven negativa.
         if bool((complete.std() > 0).all()):
@@ -199,8 +205,15 @@ def compare_loo(
             row.update(fold=fold.label, model=name, error="")
             try:
                 # Se ajusta solo con train, que acaba antes de test_start (D-37, D-03).
-                model = make_model().fit(fold.returns_train)
-                metrics, matrices[name] = _model_metrics(model, fold.returns_test, min_obs=min_obs)
+                model = fold_model(fold, make_model)().fit(fold.returns_train)
+                # Solo los factores media redefinen excluding; PCA y BTC no sacan a nadie.
+                excludes = type(model).excluding is not FactorModel.excluding
+                metrics, matrices[name] = _model_metrics(
+                    model,
+                    fold.returns_test,
+                    min_obs=min_obs,
+                    excluded=fold.factor_excluded if excludes else (),
+                )
                 row.update(metrics)
             except ValueError as exc:
                 # Deliberado: un RuntimeError (fuga al proyectar o NotFittedError)

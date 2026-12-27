@@ -2,6 +2,8 @@
 
 Qué hace MIAX-082 para que PCMCI (MIAX-079) quepa en el calendario: darle los residuos cada **5 minutos** en vez de cada minuto. Aquí está cuánto tarda, cómo se ha elegido el escalado y qué se pierde.
 
+> **Cifras anteriores a la MIAX-246.** Desde entonces las monedas de precio a saltos no entran en el factor (en 2025T1, PEPE; en 2022T2, SLP), y los números exactos de este documento cambian algo: el train de 2025T1 da ahora 167 aristas en vez de 177. No se han repetido las mediciones, porque aquí se eligen la barra y la ventana de escalado y eso no se ha vuelto a decidir.
+
 **Configuración recomendada:** barras de 5 min, `tau_max=1`, `vol_window=12`, `vol_min_periods=6`.
 
 ---

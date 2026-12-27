@@ -1,22 +1,24 @@
 # Cuántas relaciones quita PCMCI por ser indirectas
 
-Qué mide MIAX-086. En MIAX-085 se vio que dos de cada tres relaciones de la correlación desaparecen al pasar a PCMCI ([pcmci-vs-correlacion.md](pcmci-vs-correlacion.md)). Aquí se mira **por qué desaparece cada una**.
+Qué mide MIAX-086. En MIAX-085 se vio que la mitad de las relaciones de la correlación desaparecen al pasar a PCMCI ([pcmci-vs-correlacion.md](pcmci-vs-correlacion.md)). Aquí se mira **por qué desaparece cada una**.
 
-**Resultado, sumando los 12 folds** (3.225 relaciones de la correlación, 2.203 que caen):
+> **Repetido en MIAX-246 (2026-12-26)** sin las monedas de precio a saltos en el factor. Antes salían 3.225 relaciones y 2.203 caídas, con un 29–31 % de indirectas entre las evaluables: esa cifra estaba inflada por PEPE en 2024. Las de abajo son las nuevas.
+
+**Resultado, sumando los 12 folds** (1.881 relaciones de la correlación, 963 que caen):
 
 | Por qué cae | Relaciones | % de las que caen |
 |---|---:|---:|
-| **Faltan datos:** ya no se ve con las filas que usa PCMCI | 1.593 | **72 %** |
-| **Otras monedas** la explican (indirecta) | 471 – 507 | **21 – 23 %** |
-| **Su propio pasado** la explica | 103 – 139 | 5 – 6 % |
+| **Faltan datos:** ya no se ve con las filas que usa PCMCI | 693 | **72 %** |
+| **Otras monedas** la explican (indirecta) | 240 – 244 | **25 %** |
+| **Su propio pasado** la explica | 26 – 30 | 3 % |
 
 El rango sale de descontar primero el pasado propio o primero las otras monedas (§1).
 
 **Frase para la memoria:**
 
-> Al pasar de la correlación a PCMCI desaparecen dos de cada tres relaciones. La mayoría (72 %) se pierde porque PCMCI dispone de menos observaciones, no porque se demuestre que sean falsas. Entre las relaciones que sí se pueden evaluar con esas observaciones, el 29–31 % deja de ser significativo al descontar el pasado de las demás monedas.
+> Al pasar de la correlación a PCMCI desaparece la mitad de las relaciones. La mayoría de ellas (72 %) se pierde porque PCMCI dispone de menos observaciones, no porque se demuestre que sean falsas. Entre las relaciones que sí se pueden evaluar con esas observaciones, el 20–21 % deja de ser significativo al descontar el pasado de las demás monedas.
 
-**Lo que no se puede escribir:** que PCMCI demuestra que dos de cada tres relaciones de la correlación son indirectas.
+**Lo que no se puede escribir:** que PCMCI demuestra que la mitad de las relaciones de la correlación son indirectas.
 
 ---
 
@@ -49,38 +51,38 @@ Tarda unos 21 minutos y deja `reports/tables/indirect_edges_{folds,pairs,summary
 
 | Fold | Correlación | Caen | Por filas | Por pasado propio | Por otras monedas | Indirectas entre las evaluables | Filas que conserva PCMCI |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 2023T1 | 126 | 71 | 48 | 4 – 5 | 18 – 19 | 23 – 24 % | 74 % |
+| 2023T1 | 128 | 80 | 65 | 2 | 13 | 21 % | 70 % |
 | 2023T2 | 106 | 63 | 49 | 1 – 2 | 12 – 13 | 21 – 23 % | 59 % |
 | 2023T3 | 107 | 75 | 67 | 2 | 6 | 15 % | 52 % |
 | 2023T4 | 105 | 78 | 72 | 1 – 2 | 4 – 5 | 12 – 15 % | 44 % |
-| 2024T1 | 485 | 425 | 254 | 38 – 61 | 110 – 133 | 48 – 58 % | 41 % |
-| 2024T2 | 572 | 455 | 332 | 22 – 34 | 89 – 101 | 37 – 42 % | 54 % |
-| 2024T3 | 508 | 409 | 351 | 10 – 14 | 44 – 48 | 28 – 31 % | 62 % |
-| 2024T4 | 241 | 174 | 155 | 3 – 4 | 15 – 16 | 17 – 19 % | 64 % |
-| 2025T1 | 279 | 148 | 85 | 3 – 9 | 54 – 60 | 28 – 31 % | 73 % |
-| 2025T2 | 201 | 101 | 57 | 1 – 3 | 41 – 43 | 29 – 30 % | 66 % |
+| 2024T1 | 99 | 60 | 55 | 0 – 1 | 4 – 5 | 9 – 11 % | 49 % |
+| 2024T2 | 144 | 77 | 59 | 0 | 18 | 21 % | 54 % |
+| 2024T3 | 138 | 61 | 45 | 0 | 16 | 17 % | 65 % |
+| 2024T4 | 116 | 51 | 36 | 3 – 4 | 11 – 12 | 14 – 15 % | 71 % |
+| 2025T1 | 242 | 113 | 65 | 3 – 6 | 42 – 45 | 24 – 25 % | 72 % |
+| 2025T2 | 201 | 101 | 57 | 1 – 3 | 41 – 43 | 28 – 30 % | 66 % |
 | 2025T3 | 205 | 78 | 46 | 2 – 3 | 29 – 30 | 18 – 19 % | 78 % |
 | 2025T4 | 290 | 126 | 77 | 7 – 9 | 40 – 42 | 19 – 20 % | 76 % |
 
-**Evaluables** son las relaciones que siguen siendo significativas con las filas de PCMCI: 1.632 de las 3.225. Las filas son la mediana entre las relaciones de la correlación.
+**Evaluables** son las relaciones que siguen siendo significativas con las filas de PCMCI: 1.188 de las 1.881. Las filas son la mediana entre las relaciones de la correlación.
 
-- **Un trimestre normal da menos que el total:** la mediana por fold es del 22–24 %. El total sube por los trimestres que infla PEPE.
-- **Sin 2024T1, 2024T2 y 2024T3** (los que PEPE infla, D-76), las indirectas son el 22–23 % de las evaluables. Las caídas por falta de datos siguen siendo el 72 %. Otros trains también contienen meses de PEPE, así que esto no es «sin PEPE».
+- **Un trimestre normal se parece al total:** la mediana por fold es del 19 %, frente al 20–21 % sumando todos. Antes de la MIAX-246 el total era mucho mayor que la mediana, porque lo empujaba PEPE.
+- **2024 ya es como los demás.** Con PEPE en el factor, las indirectas de 2024T1 eran el 48–58 % de las evaluables; ahora son el 9–11 %. Casi todo lo que PCMCI «explicaba por otras monedas» en ese trimestre era el rebote de PEPE.
 
 ---
 
 ## 3. Por qué faltan tantos datos
 
-**Para contrastar una relación, PCMCI necesita que en ese momento tengan dato las dos monedas y todas las que descuenta.** Basta con que falte una para perder la fila. Con monedas que empezaron a cotizar a mitad del año o que se negocian poco, se queda con el **63 %** de las filas (mediana de los folds).
+**Para contrastar una relación, PCMCI necesita que en ese momento tengan dato las dos monedas y todas las que descuenta.** Basta con que falte una para perder la fila. Con monedas que empezaron a cotizar a mitad del año o que se negocian poco, se queda con el **65 %** de las filas (mediana de los folds).
 
 Las relaciones son muy débiles, y con menos datos dejan de distinguirse del ruido:
 
 | Filas que conserva | Relaciones | Caen por filas | Sobreviven a PCMCI |
 |---|---:|---:|---:|
-| menos del 40 % | 320 | 71 % | 11 % |
-| 40 – 60 % | 1.200 | 62 % | 20 % |
-| 60 – 80 % | 1.030 | 48 % | 36 % |
-| más del 80 % | 675 | 20 % | 56 % |
+| menos del 40 % | 113 | 62 % | 29 % |
+| 40 – 60 % | 549 | 53 % | 36 % |
+| 60 – 80 % | 646 | 36 % | 51 % |
+| más del 80 % | 573 | 17 % | 63 % |
 
 **Consecuencia:** el grafo de PCMCI no solo es más limpio, también tiene menos datos. Cuántas relaciones da en cada trimestre depende en parte de cuántos huecos hay.
 
@@ -90,9 +92,9 @@ Las relaciones son muy débiles, y con menos datos dejan de distinguirse del rui
 
 - **Qué significa aquí:** la relación deja de ser significativa cuando se sabe qué hicieron las otras monedas 5 y 10 minutos antes. Lo típico es que la moneda que parecía adelantar se mueva a la vez que otra, y sea esa otra la que aporta la información.
 - **No es una cadena demostrada** «A mueve a B y B mueve a C»: con un solo retardo, PCMCI no ve pasos intermedios.
-- **No desaparecen del todo.** En las que caen por este motivo, la relación se queda en el 62 % de su tamaño (mediana de los folds). Se debilitan lo bastante para no pasar el corte.
+- **No desaparecen del todo.** En las que caen por este motivo, la relación se queda en el 63 % de su tamaño (mediana de los folds). Se debilitan lo bastante para no pasar el corte.
 - **Las que caen por filas no están juzgadas.** Algunas serán también indirectas, otras reales y otras falsas; con estos datos no se sabe.
-- **Añadir monedas al cálculo no quita relaciones por sí solo.** Descontando las mismas monedas desplazadas en el tiempo no cae ninguna de las que superan los dos primeros pasos; con las de verdad cae el 34 %. Es una comprobación básica: no demuestra que las que caen sean indirectas.
+- **Añadir monedas al cálculo no quita relaciones por sí solo.** Descontando las mismas monedas desplazadas en el tiempo no cae ninguna de las que superan los dos primeros pasos; con las de verdad cae el 23 %. Es una comprobación básica: no demuestra que las que caen sean indirectas.
 - **Los folds no son independientes:** los trains de 12 meses se solapan y una misma relación puede contarse en varios.
 
 ---

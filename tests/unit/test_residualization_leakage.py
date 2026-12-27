@@ -272,6 +272,8 @@ def _fake_load_fold(monkeypatch: pytest.MonkeyPatch, d: pd.DataFrame) -> beta_st
         )
 
     monkeypatch.setattr(beta_study, "cached_panel", fake_cached_panel)
+    # El salto de precio se mide leyendo velas: aqui no las hay y no se toca la cache real.
+    monkeypatch.setattr(beta_study, "coarse_tick_symbols", lambda *a, **k: ())
     universe = pd.DataFrame(
         {
             "period_start": [FOLD_START] * len(FOLD_SYMS),

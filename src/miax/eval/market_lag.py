@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import TABLES_DIR, FoldData, _corr, _first_column, load_fold
+from miax.eval.beta_study import TABLES_DIR, FoldData, _corr, _first_column, fold_model, load_fold
 from miax.eval.idiosyncratic_signal import decision_table, study_signal
 from miax.features.factor import FactorModel
 from miax.features.factor_btc import BtcFactor
@@ -137,7 +137,7 @@ def _model_row(
     row.update(fold=fold, model=name, error="")
     try:
         # El modelo se ajusta solo con train y se proyecta en test sin reajustar (D-03).
-        model = make_model().fit(fold_data.returns_train)
+        model = fold_model(fold_data, make_model)().fit(fold_data.returns_train)
         residuals = model.transform(fold_data.returns_test)
         factor = _first_column(model.factors(fold_data.returns_test))
     except ValueError as exc:

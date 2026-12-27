@@ -13,7 +13,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from miax.eval.beta_study import FoldData, residual_diagnostics
+from miax.eval.beta_study import FoldData, fold_model, residual_diagnostics
 from miax.features.correlation import off_diagonal, raw_correlation
 from miax.features.factor import FactorModel
 from miax.features.factor_mean import MeanFactor
@@ -115,7 +115,7 @@ def fold_example(
     result: dict[str, FoldExample] = {}
     for name, make_model in makers.items():
         # Se ajusta solo con returns_train, que acaba justo antes de test; el test solo se proyecta.
-        model = make_model().fit(fold.returns_train)
+        model = fold_model(fold, make_model)().fit(fold.returns_train)
         residuals = model.transform(fold.returns_test)
         factor = model.factors(fold.returns_test).iloc[:, 0].rename("factor")
         betas: pd.Series = getattr(model, "betas")  # noqa: B009 - no todos los modelos la tienen

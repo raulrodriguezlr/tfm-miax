@@ -57,10 +57,17 @@ from miax.features.resample import (
 )
 from miax.features.returns import log_returns, returns_from_cache
 from miax.features.tails import clip_returns, fit_clip_bounds, tail_report
+from miax.features.tick import (
+    DEFAULT_MAX_TICK_BPS,
+    coarse_tick_symbols,
+    monthly_tick_bps,
+    price_tick_share,
+)
 from miax.features.validity import mask_invalid, return_validity, validity_mask
 from miax.features.volatility import realized_volatility, realized_volatility_from_cache
 
 __all__ = [
+    "DEFAULT_MAX_TICK_BPS",
     "FEATURES_VERSION",
     "FEATURE_NAMES",
     "FEATURE_SPECS",
@@ -90,6 +97,7 @@ __all__ = [
     "classify_klines",
     "classify_slots",
     "clip_returns",
+    "coarse_tick_symbols",
     "correlation_drop",
     "count_missing_pairs",
     "download_ends_from_universe",
@@ -102,11 +110,13 @@ __all__ = [
     "log_relative_to_past",
     "log_returns",
     "mask_invalid",
+    "monthly_tick_bps",
     "off_diagonal",
     "ols_betas",
     "ols_betas_paired",
     "panel_path",
     "period_panels",
+    "price_tick_share",
     "raw_correlation",
     "realized_volatility",
     "realized_volatility_from_cache",

@@ -34,7 +34,7 @@ Humo real, fold D-54 (test 2025T1, 1 min, 39 monedas, `pooled` 199, BH 0,05, 148
 
 | Cifra | Valor |
 |---|---|
-| Aristas crudas (BH) | **1451 de 1482 pares (97,9 %)**; 1428 de retardo 1 (frente a 710 con residuos del factor media, D-54; solo como dato, la comparación es 072) |
+| Aristas crudas (BH) | **1451 de 1482 pares (97,9 %)**; 1428 de retardo 1 (frente a 705 con residuos del factor media, D-54, desde la MIAX-246; solo como dato, la comparación es 072) |
 | Tras la poda de D-58 | 312 aristas (densidad 0,21) |
 | `btc_out` / `btc_out_share` | 38 / 1,0, **pero la casi totalidad de las monedas también tiene 38**: con un grafo casi completo contar salientes no distingue a nadie |
 | `btc_rank_out` | 6, solo por el desempate por nombre entre empatadas en 38 |

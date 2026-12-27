@@ -17,6 +17,7 @@ from miax.eval.beta_study import (
     BASE_HORIZON,
     FACTOR_MAKERS,
     TABLES_DIR,
+    fold_model,
     load_fold,
     project_fixed,
 )
@@ -241,7 +242,7 @@ def study_signal(
             for i_factor, (name, make_model) in enumerate(makers.items()):
                 row: dict[str, object] = dict.fromkeys(BY_FOLD_COLUMNS, np.nan)
                 row.update(fold=fold.label, factor=name, horizon=horizon, error="")
-                fit = project_fixed(make_model, train_h, test_h)
+                fit = project_fixed(fold_model(fold, make_model), train_h, test_h)
                 if fit.n_failed:
                     row["error"] = "ajuste del factor fallido"
                 else:
