@@ -10,6 +10,7 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
+| Alonso | MIAX-137 | `feature/MIAX-137` | 2026-12-28 | en curso |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
@@ -114,6 +115,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-87 | **Nodos del grafo causal (MIAX-087):** el grafo de cada fold lleva todas las monedas de `fold.kept`, en su orden, las mismas que `load_fold_dataset`. Las que PCMCI descarta por falta de datos (0 a 2 por fold) quedan como nodos sin aristas y constan en `params["dropped"]`. Se estima con los 12 meses de train completos, validación incluida. | Si el grafo llevara menos monedas que los datos, las posiciones no casarían y el modelo cruzaría una moneda con otra sin avisar. Quitar la validación del grafo lo dejaría en 10 meses y distinto del factor, que también usa los 12 (D-80); a cambio la validación sale algo optimista. Detalle en `docs/datos/contrato-b-c.md`, §10. | MIAX-087 |
 | D-88 | **No hay embargo, basta la purga (MIAX-133, completa D-81):** entre el entrenamiento y la prueba queda 1 hora, sin hueco mayor. | El entrenamiento siempre es anterior a la prueba, así que el embargo clásico no tiene nada que quitar. Con la regla fijada antes de mirar y solo con 2022: la autocorrelación de la respuesta pasada la purga llega como mucho a 0,027 (límite 0,05), y dejar 7 días cambia el IC de la primera semana en 0,004 como mucho a favor de la cercanía (límite 0,01). El tamaño de los movimientos sí cruza el corte (0,04–0,05 a 14 días), pero es pasado conocido. La prueba solo detecta efectos grandes: conviene repetirla con la LSTM (108). Detalle en `docs/datos/dataset-modelos.md`, §7. | MIAX-133 |
 | D-89 | **El escalado por volatilidad sigue en 60 minutos (MIAX-236, confirma D-49):** no se cambia la ventana ni se añade una EWMA. El caso sintético violento de `test_lead_lag_recovery.py` queda como límite aceptado (`xfail` estricto, sin tocar generador ni cota). `vol_window=15` con `vol_min_periods=8` queda probado como alternativa si un placebo futuro sale fuera de límite. | Regla fijada antes de mirar los datos reales, con los cuatro trimestres de 2022: placebo máximo con 60 minutos 4,9 % (límite 10 %); la ventana de 15 lo mejora como mucho en 0,7 puntos (límite 3); Jaccard mediano entre los dos grafos 0,83 (límite 0,5) y mismo signo en el 99 % (límite 90 %). En las semanas de LUNA y FTX el placebo es del 4,0 % y el 4,4 %. En sintético, la ventana de 60 da un 31 % de paneles con relaciones falsas, la de 15 un 9 % y la volatilidad verdadera un 8,5 %. Detalle en `docs/datos/escalado-volatilidad.md`. | MIAX-236 |
+| D-?? | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
 
 ---
 
@@ -151,6 +153,15 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-28 · Alonso · MIAX-137
+- **Hecho:** el grafo de correlación a 1 min de cada fold, estimado solo con su train (`correlation_fold_graph`, `build_correlation_graphs` y `python -m miax.graph correlation-folds [--tests ...] [--jobs N] [--rebuild]`), con el placebo de D-50 y las aristas sin podar guardados en `params`. Y la unión con los modelos: `load_dataset_graph` y `check_graph_matches` en `src/miax/models/graphs.py`.
+- **Decisión:** `D-??` (los modelos cogen el grafo con `load_dataset_graph`).
+- **Humo real:** los 12 folds con `--jobs 3` en 53 min, sin errores. De 160 a 195 aristas, con los mismos recuentos que la MIAX-246 antes y después de podar. **El placebo pasa en los 12** (3,6–6,5 %, límite 10 %). Los 12 datasets reales casan con sus dos grafos.
+- **Refactor de la 087, sin cambio de comportamiento:** el recorrido de los folds pasa a una función común a los dos grafos. Sus tests pasan sin tocarlos.
+- **Cambio menor en la 101:** `GRAPH_FOR_HORIZON` toma el intervalo de cada método de `INTERVAL_BY_METHOD` (`miax.graph`). Los valores son los mismos.
+- **Ojo (117, 118 y todos los modelos):** (a) genera tus grafos con los dos comandos, no van en git. (b) El de correlación tiene entre un 95 y un 100 % de aristas de 1 minuto: parte puede ser efecto Epps (D-61). (c) Si cambian la poda o el factor, hay que regenerarlos: un grafo antiguo con las mismas monedas y fechas se carga sin avisar.
+- **Solo factor media.** La entrada de MIAX-064 hablaba de tres factores; hoy ningún modelo usa los otros dos.
 
 ### 2026-12-28 · Raúl · MIAX-236
 - **Hecho:** `python -m miax.eval scaling-study` (`src/miax/eval/scaling_study.py`) compara las ventanas de escalado de 60, 30 y 15 minutos en los cuatro trimestres de 2022: placebo, grafo y las semanas de LUNA y FTX. Escribe `reports/tables/scaling_{folds,events,decision}.csv`. Documento en `docs/datos/escalado-volatilidad.md`.

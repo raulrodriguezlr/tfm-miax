@@ -40,7 +40,7 @@ Se fijan **antes de entrenar nada**. Elegir después el horizonte que mejor sale
 | 1 min | correlación con retardo, a 1 min |
 | 5 min, 15 min y 1 h | causal (PCMCI), a 5 min |
 
-El grafo de correlación a 1 min se prueba además en los cuatro, como comparación.
+El grafo de correlación a 1 min se prueba además en los cuatro, como comparación. Los modelos lo cogen con `load_dataset_graph`, que comprueba que es el de su trimestre ([contrato-b-c.md](contrato-b-c.md), §12).
 
 **Límite que hay que contar en la memoria:** el grafo dice *quién informa a quién*, no *a cuántas barras*. Si una moneda adelanta a otra 5 minutos y el modelo usa barras de 15, ese adelanto cae casi siempre dentro de la misma barra y el modelo ya no lo puede aprovechar. Que el grafo aporte menos a 15 y 60 minutos sería, en parte, consecuencia de esto.
 
