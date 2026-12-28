@@ -2,8 +2,8 @@
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
-`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence` y
-`embargo-study`.
+`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
+`embargo-study` y `scaling-study`.
 """
 
 from __future__ import annotations
@@ -68,6 +68,17 @@ from miax.eval.prune_study import (
 )
 from miax.eval.raw_graph import study_raw_graph, write_raw_graph_tables
 from miax.eval.raw_vs_residual import study_raw_vs_residual, write_raw_vs_residual_tables
+from miax.eval.scaling_study import (
+    REFERENCE_WINDOW,
+    SELECTION_LIMIT,
+    min_periods_for,
+    scaling_verdict,
+    study_scaling,
+    write_scaling_tables,
+)
+from miax.eval.scaling_study import (
+    WINDOWS as SCALING_WINDOWS,
+)
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -524,6 +535,36 @@ def _build_parser() -> argparse.ArgumentParser:
     embargo.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
+    scaling = subparsers.add_parser(
+        "scaling-study",
+        description=(
+            "Aguante del escalado por volatilidad pasada (D-49) ante saltos bruscos: placebo "
+            "y grafo con varias ventanas en 2022 (MIAX-236)."
+        ),
+    )
+    scaling.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(CALIBRATION_TESTS),
+        help="Inicios de trimestre anteriores a 2023, YYYY-MM-DD (por defecto 2022T1 a 2022T4).",
+    )
+    scaling.add_argument(
+        "--windows",
+        nargs="+",
+        type=int,
+        default=list(SCALING_WINDOWS),
+        help="Ventanas de escalado en minutos, con la referencia 60 (por defecto 60 30 15).",
+    )
+    scaling.add_argument(
+        "--n-shifts", type=int, default=199, help="Desplazamientos del nulo (por defecto 199)."
+    )
+    scaling.add_argument(
+        "--jobs", type=int, default=1, help="Folds a la vez, uno por proceso (por defecto 1)."
+    )
+    scaling.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    scaling.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles.")
     return parser
 
 
@@ -1038,6 +1079,68 @@ def _run_embargo_study(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_scaling_study(args: argparse.Namespace) -> int:
+    """Subcomando `scaling-study`: 2 si los argumentos no valen, 1 si falla un fold o un evento."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if any(start >= SELECTION_LIMIT for start in starts):
+        logger.error("--tests solo admite trimestres anteriores a 2023")
+        return 2
+    windows = set(args.windows)
+    if (
+        len(windows) < 2
+        or REFERENCE_WINDOW not in windows
+        or any(min_periods_for(w) < 2 for w in windows)
+    ):
+        logger.error(
+            "--windows necesita >= 2 ventanas de al menos 3 minutos, con la %d", REFERENCE_WINDOW
+        )
+        return 2
+    if args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    try:
+        result = study_scaling(
+            args.tests,
+            windows=args.windows,
+            n_shifts=args.n_shifts,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+        )
+        write_scaling_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo el estudio del escalado: %s", exc)
+        return 1
+    logger.info(
+        "Decision del escalado:\n%s",
+        result.decision.drop(columns="detail").to_string(index=False),
+    )
+    unmet = result.decision[~result.decision["passed"].astype(bool)]
+    for criterion, detail in zip(unmet["criterion"], unmet["detail"], strict=True):
+        logger.info("Criterio no cumplido %s: %s", criterion, detail)
+    logger.info(
+        "Veredicto: %s",
+        "la regla se cumple" if scaling_verdict(result.decision) else "la regla no se cumple",
+    )
+    failed = result.folds.loc[result.folds["error"] != "", "fold"].unique()
+    if len(failed):
+        logger.error("Folds con error: %s", ", ".join(failed))
+    broken = result.events.loc[result.events["error"] != "", ["event", "vol_window"]]
+    if len(broken):
+        logger.error(
+            "Eventos con error: %s",
+            ", ".join(f"{e} ventana {w}" for e, w in broken.itertuples(index=False)),
+        )
+    return 1 if len(failed) or len(broken) else 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1056,6 +1159,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "liquidity-control": _run_liquidity_control,
     "coin-influence": _run_coin_influence,
     "embargo-study": _run_embargo_study,
+    "scaling-study": _run_scaling_study,
 }
 
 
