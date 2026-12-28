@@ -64,6 +64,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Explicación de 2024T1: el exceso de relaciones de ese trimestre lo causa PEPE, cuyo precio se movía a saltos de casi el 1 % y ensuciaba el factor de mercado (MIAX-237)
 
 ### Añadido · Épica 5 (descubrimiento causal)
+- Grafo causal de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y guardado en el formato que usa el modelo (`python -m miax.graph causal-folds`). Lleva las mismas monedas y en el mismo orden que los datos de los modelos (MIAX-087)
 - Entorno de descubrimiento causal: `tigramite` 5.2.10.1 (con `joblib`, que necesita y no declara) fijado en `requirements.txt` y comprobado con las versiones de numpy, pandas y scipy del proyecto; un test verifica la versión y que PCMCI con `ParCorr` recupera un enlace inyectado y no encuentra nada en ruido blanco (MIAX-077)
 - Adaptador de los residuos de un fold al formato de `tigramite` (`to_tigramite`): conserva los huecos como `NaN` en vez de rellenarlos con 0, valida el índice temporal y rechaza o descarta las columnas sin datos suficientes o constantes (MIAX-078)
 - PCMCI con `ParCorr` sobre los residuos de un fold (`run_pcmci`): mide si cada moneda adelanta a otra, de 1 a `tau_max` minutos, descontando lo que ya explican las demás, y devuelve la matriz de valores y la de p-valores; lo que no se puede contrastar queda como `NaN` (MIAX-079)

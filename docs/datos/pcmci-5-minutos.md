@@ -107,7 +107,7 @@ Aristas estimadas con los 12 meses de train frente a las del trimestre siguiente
 | 2022T2 | 152 | 48 | **14** | 4,9 | 13 |
 | 2025T1 | 177 | 111 | **42** | 13,3 | 41 |
 
-Se repiten unas **tres veces más de lo que daría el azar** (`aristas de train × aristas de test / pares`), y casi siempre con el mismo signo. Es un primer indicio, con 2 folds de 12: la medida sistemática es de la 087 y la Épica 6.
+Se repiten unas **tres veces más de lo que daría el azar** (`aristas de train × aristas de test / pares`), y casi siempre con el mismo signo. Es un primer indicio, con 2 folds de 12: la medida sistemática es de la Épica 6.
 
 **Las relaciones siguen siendo muy débiles:** la mayor correlación parcial es 0,045 en el train de 2025T1 y 0,061 en el de 2022T2.
 
@@ -116,5 +116,5 @@ Se repiten unas **tres veces más de lo que daría el azar** (`aristas de train 
 ## 6. Qué no resuelve
 
 - Contrastar solo los pares prometedores (MIAX-083) ni la tabla sistemática de tiempos (MIAX-084).
-- El grafo por fold (MIAX-087). La poda de estos grafos se calibró en la MIAX-235: PCMCI no se poda ([poda-grafo.md](poda-grafo.md), §6).
+- El grafo guardado de cada fold: es de la MIAX-087 ([contrato-b-c.md](contrato-b-c.md), §10). La poda de estos grafos se calibró en la MIAX-235: PCMCI no se poda ([poda-grafo.md](poda-grafo.md), §6).
 - Los residuos del train son **dentro de muestra**: el factor se ha ajustado con esos mismos datos.
