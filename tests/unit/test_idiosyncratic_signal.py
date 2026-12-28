@@ -588,6 +588,7 @@ def test_registry_has_all_subcommands() -> None:
         "liquidity-control",
         "coin-influence",
         "embargo-study",
+        "scaling-study",
     }
 
 
