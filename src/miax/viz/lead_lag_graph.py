@@ -141,10 +141,26 @@ def _category(symbol: str, categories: Mapping[str, str]) -> str:
     return category if category in KNOWN_CATEGORIES else OTHER_CATEGORY
 
 
-def _quarter(fold_label: str) -> str:
+def quarter_label(fold_label: str) -> str:
     """Etiqueta `AAAATq` del fold cuyo test empieza en `fold_label` (YYYY-MM-DD)."""
     start = pd.Timestamp(fold_label)
     return f"{start.year}T{(start.month - 1) // 3 + 1}"
+
+
+def draw_circle_label(
+    ax: Axes, symbol: str, x: float, y: float, *, fontsize: float, **text_kwargs: object
+) -> None:
+    """Nombre de la moneda fuera del circulo, alineado hacia el lado en el que cae el nodo."""
+    ax.text(
+        1.1 * x,
+        1.1 * y,
+        symbol.removesuffix("USDT"),
+        fontsize=fontsize,
+        ha="left" if x > 0.05 else "right" if x < -0.05 else "center",
+        va="bottom" if y > 0.05 else "top" if y < -0.05 else "center",
+        zorder=4,
+        **text_kwargs,
+    )
 
 
 def _draw_graph(
@@ -193,17 +209,8 @@ def _draw_graph(
             linewidths=1.2 if isolated else 0.5,
             zorder=3,
         )
-        # Etiqueta fuera del circulo, alineada hacia el lado en el que cae el nodo.
-        ax.text(
-            1.1 * x,
-            1.1 * y,
-            symbol.removesuffix("USDT"),
-            fontsize=7,
-            fontweight="bold" if symbol in top else "normal",
-            ha="left" if x > 0.05 else "right" if x < -0.05 else "center",
-            va="bottom" if y > 0.05 else "top" if y < -0.05 else "center",
-            zorder=4,
-        )
+        weight = "bold" if symbol in top else "normal"
+        draw_circle_label(ax, symbol, x, y, fontsize=7, fontweight=weight)
     ax.set_xlim(-1.35, 1.35)
     ax.set_ylim(-1.3, 1.3)
     ax.set_aspect("equal")
@@ -284,7 +291,7 @@ def _draw_leadership(
                     )
                 )
     folds = [str(c) for c in table.columns]
-    ax.set_xticks(range(len(folds)), [_quarter(f) for f in folds], rotation=90, fontsize=7)
+    ax.set_xticks(range(len(folds)), [quarter_label(f) for f in folds], rotation=90, fontsize=7)
     ax.set_yticks(range(len(table)), [s.removesuffix("USDT") for s in table.index], fontsize=7)
     if fold_label in folds:
         ax.get_xticklabels()[folds.index(fold_label)].set_fontweight("bold")
@@ -348,7 +355,7 @@ def plot_lead_lag_graph(
     )  # fmt: skip
     n_edges = len(edges)
     fig.suptitle(
-        f"Grafo de lead-lag {_quarter(fold_label)}: {len(names)} monedas, {n_edges} aristas",
+        f"Grafo de lead-lag {quarter_label(fold_label)}: {len(names)} monedas, {n_edges} aristas",
         fontsize=14,
         fontweight="bold",
         y=0.985,

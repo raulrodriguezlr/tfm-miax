@@ -522,6 +522,7 @@ def test_cli_registry_maps_names_to_functions() -> None:
         "correlation-before-after",
         "graph-3d",
         "lead-lag-graph",
+        "causal-graph",
     }
 
 

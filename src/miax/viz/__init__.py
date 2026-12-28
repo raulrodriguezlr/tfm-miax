@@ -1,5 +1,11 @@
 """Figuras para la memoria."""
 
+from miax.viz.causal_graph import (
+    CausalGraphPaths,
+    build_causal_graph_report,
+    plot_causal_graph,
+    status_counts,
+)
 from miax.viz.correlation_before_after import (
     CorrelationFigurePaths,
     build_correlation_before_after_report,
@@ -19,8 +25,10 @@ from miax.viz.lead_lag_graph import (
     LeadLagGraphPaths,
     build_lead_lag_graph_report,
     circular_layout,
+    draw_circle_label,
     leadership_table,
     plot_lead_lag_graph,
+    quarter_label,
 )
 from miax.viz.panel_overview import (
     PanelOverview,
@@ -57,6 +65,7 @@ from miax.viz.residualization_overview import (
 __all__ = [
     "FACTOR_MODELS",
     "FACTOR_STYLE",
+    "CausalGraphPaths",
     "CorrelationFigurePaths",
     "FactorComparisonPaths",
     "FactorStyle",
@@ -66,6 +75,7 @@ __all__ = [
     "PanelOverview",
     "ReportPaths",
     "bar_validity_pct",
+    "build_causal_graph_report",
     "build_correlation_before_after_report",
     "build_factor_comparison_report",
     "build_lead_lag_graph_report",
@@ -75,6 +85,7 @@ __all__ = [
     "compare_factors",
     "correlation_by_liquidity",
     "correlation_summary",
+    "draw_circle_label",
     "explained_variance",
     "factor_comparison_by_period",
     "factor_comparison_table",
@@ -85,14 +96,17 @@ __all__ = [
     "load_or_compute",
     "order_by_category",
     "period_gap_causes",
+    "plot_causal_graph",
     "plot_correlation_before_after",
     "plot_lead_lag_graph",
     "plot_raw_correlation",
+    "quarter_label",
     "raw_correlation",
     "relative_to_repo",
     "residual_correlations",
     "save_figure",
     "split_period",
+    "status_counts",
     "summarize_correlation",
     "symbol_quality",
     "symbols_without_data",
