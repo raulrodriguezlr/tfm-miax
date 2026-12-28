@@ -2,7 +2,8 @@
 
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
-`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control` y `coin-influence`.
+`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence` y
+`embargo-study`.
 """
 
 from __future__ import annotations
@@ -26,6 +27,14 @@ from miax.eval.coin_influence import (
     study_monthly_influence,
     write_coin_influence_tables,
     write_monthly_influence_table,
+)
+from miax.eval.embargo_study import (
+    DEFAULT_HORIZONS as EMBARGO_HORIZONS,
+)
+from miax.eval.embargo_study import (
+    embargo_verdict,
+    study_embargo,
+    write_embargo_tables,
 )
 from miax.eval.epps_control import study_epps, write_epps_tables
 from miax.eval.factor_sensitivity import (
@@ -492,6 +501,28 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     influence.add_argument(
         "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    embargo = subparsers.add_parser(
+        "embargo-study",
+        description=(
+            "Hace falta embargo ademas de la purga: autocorrelacion de la respuesta y huecos "
+            "antes del test, decididos solo con 2022 (MIAX-133)."
+        ),
+    )
+    embargo.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(EMBARGO_HORIZONS),
+        help="Horizontes (por defecto 5m 15m 1h); con menos, la regla puede quedar sin decidir.",
+    )
+    embargo.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds a la vez, uno por proceso; cada uno ocupa 2-4 GB (por defecto 1).",
+    )
+    embargo.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
 
@@ -981,6 +1012,32 @@ def _run_market_lag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_embargo_study(args: argparse.Namespace) -> int:
+    """Subcomando `embargo-study`: 2 si los argumentos no valen, 1 si falla algun fold."""
+    if any(h not in EMBARGO_HORIZONS for h in args.horizons) or args.jobs < 1:
+        logger.error("--horizons admite %s y --jobs debe ser >= 1", ", ".join(EMBARGO_HORIZONS))
+        return 2
+    try:
+        result = study_embargo(args.horizons, jobs=args.jobs)
+        write_embargo_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo el estudio del embargo: %s", exc)
+        return 1
+    verdicts = {True: "hace falta embargo", False: "basta la purga", None: "sin decidir"}
+    logger.info(
+        "Decision del embargo:\n%s",
+        result.decision.drop(columns="fold_values").to_string(index=False),
+    )
+    logger.info("Veredicto: %s", verdicts[embargo_verdict(result.decision)])
+    failed = result.acf.loc[result.acf["error"] != "", ["fold", "horizon"]].drop_duplicates()
+    if len(failed):
+        logger.error(
+            "Folds sin medir: %s", ", ".join(f"{f} {h}" for f, h in failed.itertuples(index=False))
+        )
+        return 1
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -998,6 +1055,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "pcmci-timing": _run_pcmci_timing,
     "liquidity-control": _run_liquidity_control,
     "coin-influence": _run_coin_influence,
+    "embargo-study": _run_embargo_study,
 }
 
 

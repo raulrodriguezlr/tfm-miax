@@ -587,6 +587,7 @@ def test_registry_has_all_subcommands() -> None:
         "pcmci-timing",
         "liquidity-control",
         "coin-influence",
+        "embargo-study",
     }
 
 

@@ -160,9 +160,49 @@ La respuesta de una muestra se conoce `H` después de decidir. A 5 minutos, la r
 
 De las muestras que quedan fuera del entrenamiento, en cada horizonte hay justo una cuya respuesta sí cambiaba: la última. Es la que habría sido una fuga.
 
-**Lo que la purga no arregla:** que el mercado de las 23:00 se parezca al de las 00:00 porque los movimientos se arrastran. Para eso está el embargo (MIAX-133).
+**Lo que la purga no arregla:** que el mercado de las 23:00 se parezca al de las 00:00 porque los movimientos se arrastran. Si eso obliga a dejar un hueco mayor se mira en el §7.
 
-## 7. Qué no hace
+## 7. ¿Hace falta embargo? (MIAX-133)
 
-- **Embargo**, un hueco mayor si los movimientos se arrastran de un tramo a otro: MIAX-133.
+El *embargo* es dejar un hueco mayor que la purga, de días, por si el mercado de antes del corte se parece demasiado al de después. **No hace falta: basta la purga de 1 hora.** Nada cambia en el dataset.
+
+**La razón principal no depende de los datos.** El embargo clásico quita muestras de entrenamiento *posteriores* a la prueba, y aquí no hay ninguna: el entrenamiento siempre es anterior (D-37). Lo que se sabe justo antes del corte se sabría también en la vida real.
+
+Aun así se ha comprobado, con una regla fijada antes de mirar los datos y decidiendo solo con los 4 trimestres de 2022, que no se usan para evaluar modelos:
+
+```bash
+python -m miax.eval embargo-study --jobs 3
+```
+
+**1. ¿Se arrastra la dirección del movimiento?** Parecido (autocorrelación, en valor absoluto) entre la respuesta y la de más tarde, en la moneda típica y en el peor retardo entre la purga y 14 días. Haría falta embargo si pasara de 0,05 en 3 de los 4 trimestres.
+
+| Horizonte | 2022 (de menor a mayor) | Trimestres por encima de 0,05 | Entrenamientos de los 12 folds, máximo |
+|---|---|---|---|
+| 5 min | 0,004 – 0,007 | 0 de 4 | 0,008 |
+| 15 min | 0,007 – 0,016 | 0 de 4 | 0,012 |
+| 1 h | 0,012 – 0,027 | 0 de 4 | 0,025 |
+
+**2. ¿Ayuda entrenar pegado al corte?** Un modelo lineal, entrenado dejando 1 hora o 7 días. La tabla da cuánto acierto (IC) se pierde en la primera semana del trimestre al dejar 7 días. Haría falta embargo si se perdiera más de 0,01 de mediana, en 3 de los 4 trimestres y más que en el resto del trimestre.
+
+| Horizonte | Entrenando con 12 meses | Entrenando solo con el último mes |
+|---|---|---|
+| 5 min | 0,0004 | −0,0001 |
+| 15 min | 0,0006 | 0,0039 |
+| 1 h | −0,0006 | −0,0051 |
+
+Un número negativo quiere decir que con el hueco se acertó más. Ninguno llega a 0,01.
+
+**Lo que sí cruza el corte es el tamaño de los movimientos.** Los días agitados vienen juntos: el parecido entre tamaños es de 0,21 a 0,25 justo pasada la purga y todavía de 0,04 a 0,05 a los 14 días. Ningún hueco razonable lo quita, y no es fuga: al empezar el trimestre ese pasado ya se conoce.
+
+**Límites:**
+
+- **La prueba 2 solo detecta efectos grandes.** Con datos inventados en los que la cercanía ayuda, la ventana de 12 meses no lo detecta nunca y la de un mes detecta entre el 70 % y el 80 % de los casos fuertes, pero solo entre el 5 % y el 20 % de los moderados (a 1 h, con un efecto que dura 3 días). No demuestra que no haya ninguno.
+- Con un mes de entrenamiento los trimestres sueltos varían mucho (a 1 h, de −0,016 a +0,045).
+- Un modelo lineal memoriza poco. Conviene repetir la prueba con la red LSTM (MIAX-108).
+- El factor de mercado se ajusta con todo el entrenamiento, también cuando se deja hueco.
+
+**Aviso para los modelos: hay un rebote fácil de acertar.** El modelo lineal saca un IC de 0,07 a 0,11 a 5 minutos en la primera semana de los trimestres de 2022. No es fuga: en 2022T3, predecir simplemente que cada moneda deshace su último movimiento ya da 0,106 en el trimestre entero, más que el modelo entrenado con 12 meses (0,054), y si se predice una barra más tarde baja a 0,009. Puede venir de que el precio salta entre compra y venta, y entonces no se podría cobrar; no se ha comprobado. **Un modelo que no supere a «lo contrario de la última barra» no ha aprendido nada del grafo.**
+
+## 8. Qué no hace
+
 - **Tensores de torch y grafo:** los añade quien haga los modelos (MIAX-115 en adelante). Aquí todo es numpy.
