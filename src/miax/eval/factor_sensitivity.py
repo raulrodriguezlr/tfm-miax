@@ -30,6 +30,7 @@ from miax.features.factor_mean import MeanFactor
 from miax.features.factor_pca import PcaFactor
 from miax.features.panel_store import PANEL_DIR
 from miax.graph import build_edges, fdr_table, lead_lag_pvalues
+from miax.graph.significance import DEFAULT_VOL_WINDOW
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
 from miax.utils.io import resolve_repo_path
@@ -181,6 +182,8 @@ def returns_edges(
     min_obs: int = 1000,
     min_shift_rows: int = 1440,
     engine: str = "direct",
+    vol_window: int | None = DEFAULT_VOL_WINDOW,
+    vol_min_periods: int | None = None,
 ) -> pd.DataFrame:
     """Aristas de lead-lag (p-valor, FDR y `build_edges`) de unos retornos o residuos dados."""
     # Funcion sobre la matriz recibida: no ajusta nada con otros datos, asi que no hay fuga.
@@ -191,6 +194,8 @@ def returns_edges(
         min_obs=min_obs,
         min_shift_rows=min_shift_rows,
         engine=engine,  # type: ignore[arg-type]
+        vol_window=vol_window,
+        vol_min_periods=vol_min_periods,
     )
     return build_edges(
         fdr_table(table, alpha, method=fdr_method),  # type: ignore[arg-type]

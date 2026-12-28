@@ -483,3 +483,28 @@ def test_study_reference_failure_summary_has_no_data_verdict(fake_folds: None) -
     summary = _run(makers={**MAKERS, "mean": Broken}).summary.set_index("factor")
     assert (summary.drop(index="mean")["verdict"] == "sin datos").all()
     assert (summary["n_folds"] == 0).all()
+
+
+# --- returns_edges con ventana (MIAX-236) ---
+
+
+def test_returns_edges_vol_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La ventana explicita por defecto no cambia nada; otra ventana y su minimo llegan."""
+    frame = _frame("2024-01-01", seed=3)
+    frame *= np.exp(np.sin(np.arange(N_ROWS) / 15.0) * 2.0)[:, None]
+    base = study.returns_edges(frame, **FAST)  # type: ignore[arg-type]
+    same = study.returns_edges(frame, vol_window=60, **FAST)  # type: ignore[arg-type]
+    other = study.returns_edges(frame, vol_window=15, vol_min_periods=8, **FAST)  # type: ignore[arg-type]
+    pd.testing.assert_frame_equal(base, same)
+    assert len(base) and not base.equals(other)
+
+    seen: dict[str, object] = {}
+    real = study.lead_lag_pvalues
+
+    def spy(*args: object, **kwargs: object) -> pd.DataFrame:
+        seen.update(kwargs)
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(study, "lead_lag_pvalues", spy)
+    study.returns_edges(frame, vol_window=15, vol_min_periods=8, **FAST)  # type: ignore[arg-type]
+    assert (seen["vol_window"], seen["vol_min_periods"]) == (15, 8)

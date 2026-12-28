@@ -145,9 +145,10 @@ def test_pure_noise_gaussian_no_edges() -> None:
 VIOLENT_VOL_REASON = (
     "limite conocido: saltos bruscos de volatilidad (064 Ojo (b), D-49/D-50). Con log-AR(1) "
     "phi 0,998 y sigma 0,08 el escalado por volatilidad pasada de 60 min no basta (6/20 paneles "
-    "con arista; 9/40 = 22,5 % con 40 semillas nuevas; con sigma 0,02, 3/40). Hace falta un "
-    "ticket aparte sobre la robustez del escalado ante volatilidad rapida (ventana adaptativa o "
-    "EWMA). No se cambian ni el generador ni la cota."
+    "con arista). MIAX-236: con 200 semillas de exploracion, la ventana de 60 da un 31 % de "
+    "paneles con arista, la de 15 un 9 % y dividir por la volatilidad verdadera un 8,5 %. "
+    "Limite aceptado (D-89): con datos reales de 2022, LUNA y FTX incluidos, el placebo sale bien. "
+    "Ver docs/datos/escalado-volatilidad.md. No se cambian ni el generador ni la cota."
 )
 
 
@@ -173,6 +174,25 @@ def test_pure_noise_realistic_common_volatility_no_edges() -> None:
     es la de las demas variantes.
     """
     assert _panels_with_edges("common_vol", 20, 6000, vol_sigma=0.02) <= MAX_NULL_PANELS_20
+
+
+def test_violent_common_volatility_with_short_window() -> None:
+    """MIAX-236: mismo caso violento con ventana 15 (minimo 8): <= 4 de 20 paneles.
+
+    Semillas 23600..23619 y cota fijadas antes de ejecutar.
+    """
+    hits = _panels_with_edges("common_vol", 20, 23600, vol_window=15, vol_min_periods=8)
+    assert hits <= MAX_NULL_PANELS_20, hits
+
+
+@pytest.mark.parametrize(("lag", "sign"), [(1, 1), (3, -1), (5, 1)])
+def test_injected_link_recovered_with_short_window(lag: int, sign: int) -> None:
+    """MIAX-236: la ventana 15 no pierde el enlace de coef 0,5 (mismas semillas que `_recovery`)."""
+    for rep in RECOVERY_REPS:
+        seed = int(np.random.SeedSequence([lag, 0 if sign > 0 else 1, rep]).generate_state(1)[0])
+        panel = _panel(seed, links=[("A", "B", lag, 0.5 * sign)])
+        edges = _edges(panel, vol_window=15, vol_min_periods=8)
+        assert _has(edges, "A", "B", lag, sign), (lag, sign, rep)
 
 
 def test_default_applies_volatility_scaling() -> None:
