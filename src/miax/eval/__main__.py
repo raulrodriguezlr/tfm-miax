@@ -1,0 +1,1072 @@
+"""CLI de la evaluacion: un subcomando por estudio.
+
+Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
+`prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
+`pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence` y
+`embargo-study`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from collections.abc import Callable
+
+import pandas as pd
+
+from miax.eval.beta_study import (
+    FACTOR_MAKERS,
+    TABLES_DIR,
+    compare_schemes,
+    fold_windows,
+    write_tables,
+)
+from miax.eval.coin_influence import (
+    study_coin_influence,
+    study_monthly_influence,
+    write_coin_influence_tables,
+    write_monthly_influence_table,
+)
+from miax.eval.embargo_study import (
+    DEFAULT_HORIZONS as EMBARGO_HORIZONS,
+)
+from miax.eval.embargo_study import (
+    embargo_verdict,
+    study_embargo,
+    write_embargo_tables,
+)
+from miax.eval.epps_control import study_epps, write_epps_tables
+from miax.eval.factor_sensitivity import (
+    SENSITIVITY_MAKERS,
+    study_factor_sensitivity,
+    write_factor_sensitivity_tables,
+)
+from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
+from miax.eval.indirect_edges import study_indirect_edges, write_indirect_edges_tables
+from miax.eval.liquidity_control import study_liquidity, write_liquidity_tables
+from miax.eval.loo_factor import DEFAULT_TESTS, compare_loo, write_loo_tables
+from miax.eval.market_lag import compare_market_lag, write_market_lag_tables
+from miax.eval.network_study import study_network, write_network_tables
+from miax.eval.pcmci_timing import (
+    HORIZON_CONFIGS,
+    study_pcmci_timing,
+    write_pcmci_timing_tables,
+)
+from miax.eval.pcmci_vs_corr import study_pcmci_vs_corr, write_pcmci_vs_corr_tables
+from miax.eval.prune_study import (
+    CALIBRATION_TESTS,
+    DEFAULT_MAX_DENSITY,
+    DEFAULT_MAX_IN_DEGREES,
+    DEFAULT_MIN_IN_COVERAGE,
+    METHODS,
+    WINDOWS,
+    choose_pruning,
+    study_pruning,
+    summarize_pruning,
+    write_pruning_tables,
+)
+from miax.eval.raw_graph import study_raw_graph, write_raw_graph_tables
+from miax.eval.raw_vs_residual import study_raw_vs_residual, write_raw_vs_residual_tables
+from miax.features.resample import bar_factor
+from miax.utils import get_logger
+from miax.utils.config import ConfigError
+
+logger = get_logger(__name__)
+
+DEFAULT_WINDOWS = (30, 90)
+DEFAULT_HORIZONS = ("1m", "5m", "15m")
+
+
+def _max_in_degree(text: str) -> int | None:
+    """Entero de `--max-in-degrees`, o `None` si es la palabra `none`."""
+    return None if text == "none" else int(text)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Construye el parser de la CLI, con un subcomando por estudio."""
+    parser = argparse.ArgumentParser(prog="python -m miax.eval")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    study = subparsers.add_parser(
+        "beta-study",
+        description="Betas moviles frente a betas por fold, y betas a 1 min frente a 5 y 15 min.",
+    )
+    study.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help=(
+            "Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4). "
+            "La regla de decision exige min_wins=9 folds ganados, valor absoluto que no se "
+            "reescala: con menos de 12 folds (con 4 nunca pasa) es mas conservadora."
+        ),
+    )
+    study.add_argument(
+        "--windows",
+        nargs="+",
+        type=int,
+        default=list(DEFAULT_WINDOWS),
+        help="Ventanas de la beta movil, en dias (por defecto 30 90).",
+    )
+    study.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(DEFAULT_HORIZONS),
+        help=(
+            "Horizontes de ajuste de la beta (por defecto 1m 5m 15m); 1m equivale al esquema "
+            "fold, que ya es la referencia."
+        ),
+    )
+    study.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    signal = subparsers.add_parser(
+        "idio-signal",
+        description="Contraste de senal idiosincratica: queda algo que modelar tras el factor.",
+    )
+    signal.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    signal.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(DEFAULT_HORIZONS),
+        help="Horizontes de los retornos (por defecto 1m 5m 15m); solo 1m decide.",
+    )
+    signal.add_argument("--max-lag", type=int, default=5, help="Retardos 1..L en barras.")
+    signal.add_argument("--n-shifts", type=int, default=99, help="Desplazamientos del nulo.")
+    signal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    loo = subparsers.add_parser(
+        "loo-factor",
+        description="Factor media y PCA sin la propia moneda (leave-one-out) frente a D-35 y D-36.",
+    )
+    loo.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    loo.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    sens = subparsers.add_parser(
+        "factor-sensitivity",
+        description="Sensibilidad del grafo de lead-lag al factor con el que se residualiza.",
+    )
+    sens.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    sens.add_argument(
+        "--reference", default="mean", help="Factor de referencia (por defecto mean)."
+    )
+    sens.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    prune = subparsers.add_parser(
+        "prune-study",
+        description="Calibra la poda del grafo (suelo de peso y maximo de entrantes) sin D-37.",
+    )
+    prune.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(CALIBRATION_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2022T1 a 2022T4).",
+    )
+    prune.add_argument(
+        "--prefix",
+        default="calibration",
+        help=(
+            "Prefijo de las tablas de salida; fuera de lead_lag sobre test se le anade "
+            "_<window>_<method>."
+        ),
+    )
+    prune.add_argument(
+        "--method",
+        default="lead_lag",
+        choices=list(METHODS),
+        help="Metodo del grafo (por defecto lead_lag); pcmci exige --window train.",
+    )
+    prune.add_argument(
+        "--window",
+        default="test",
+        choices=list(WINDOWS),
+        help="Periodo con el que se estima el grafo (por defecto test).",
+    )
+    prune.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor de lead_lag (por defecto 199).",
+    )
+    prune.add_argument(
+        "--floors",
+        nargs="+",
+        type=float,
+        help="Suelos de peso >= 0 (por defecto, la rejilla de la ventana).",
+    )
+    prune.add_argument(
+        "--max-in-degrees",
+        nargs="+",
+        type=_max_in_degree,
+        help="Maximos de entrantes >= 1, o none para sin maximo (por defecto 3 5 8 none).",
+    )
+    prune.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    prune.add_argument(
+        "--max-density",
+        type=float,
+        default=DEFAULT_MAX_DENSITY,
+        help="Densidad maxima de la regla de eleccion.",
+    )
+    prune.add_argument(
+        "--min-in-coverage",
+        type=float,
+        default=DEFAULT_MIN_IN_COVERAGE,
+        help="Cobertura minima de nodos con algun entrante en la regla de eleccion.",
+    )
+    prune.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    lag = subparsers.add_parser(
+        "market-lag",
+        description="Residuo con y sin el retraso respecto al mercado, y si sigue la senal.",
+    )
+    lag.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    lag.add_argument("--lags", type=int, default=5, help="Retardos 1..L en minutos.")
+    lag.add_argument(
+        "--skip-signal", action="store_true", help="Solo el diagnostico, sin el contraste de senal."
+    )
+    lag.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    epps = subparsers.add_parser(
+        "epps-control",
+        description="Aristas de 1 min compatibles con efecto Epps (precio rancio del seguidor).",
+    )
+    epps.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    epps.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    epps.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    raw = subparsers.add_parser(
+        "raw-graph",
+        description="Grafo de lead-lag con retornos crudos (sin residualizar) y cuanto lidera BTC.",
+    )
+    raw.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    raw.add_argument("--anchor", default="BTCUSDT", help="Moneda ancla (por defecto BTCUSDT).")
+    raw.add_argument(
+        "--engine",
+        default="fft",
+        choices=["direct", "fft"],
+        help="Motor del nulo (por defecto fft; da el mismo nulo que direct).",
+    )
+    raw.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    raw.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    rvr = subparsers.add_parser(
+        "raw-vs-residual",
+        description="Grafo de lead-lag crudo frente al residualizado: que elimina el factor.",
+    )
+    rvr.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    rvr.add_argument(
+        "--factor", default="mean", help="Factor que residualiza (por defecto mean, D-54)."
+    )
+    rvr.add_argument("--anchor", default="BTCUSDT", help="Moneda ancla (por defecto BTCUSDT).")
+    rvr.add_argument(
+        "--engine",
+        default="direct",
+        choices=["direct", "fft"],
+        help="Motor del nulo (por defecto direct, el mas rapido medido con 39 monedas).",
+    )
+    rvr.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    rvr.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    net = subparsers.add_parser(
+        "network-metrics",
+        description="Grado, fuerza, influencia y reciprocidad del grafo de lead-lag por fold.",
+    )
+    net.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    net.add_argument(
+        "--top-k", type=int, default=5, help="Tamano del top de lideres por fold (por defecto 5)."
+    )
+    net.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    net.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles de la cache.")
+    causal = subparsers.add_parser(
+        "pcmci-vs-corr",
+        description="PCMCI frente a correlacion cruzada a 5 min: que quita el filtro causal.",
+    )
+    causal.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    causal.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    causal.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    causal.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    indirect = subparsers.add_parser(
+        "indirect-edges",
+        description="Cuantas aristas quita PCMCI por ser indirectas, por otras monedas (MIAX-086).",
+    )
+    indirect.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    indirect.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    indirect.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    indirect.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    timing = subparsers.add_parser(
+        "pcmci-timing",
+        description="Tiempos de PCMCI por tamano de universo y que configuracion cabe (MIAX-084).",
+    )
+    timing.add_argument(
+        "--test",
+        default="2025-01-01",
+        help="Inicio del trimestre de prueba del fold, YYYY-MM-DD en UTC (por defecto 2025-01-01).",
+    )
+    timing.add_argument(
+        "--sizes",
+        nargs="+",
+        type=int,
+        default=[10, 20, 30, 0],
+        help="Numero de monedas; 0 es todas (por defecto 10 20 30 0).",
+    )
+    timing.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(HORIZON_CONFIGS),
+        help="Horizontes, 5m o 1m (por defecto los dos).",
+    )
+    timing.add_argument(
+        "--tau-maxs", nargs="+", type=int, default=[1, 5], help="Valores de tau_max (1 5)."
+    )
+    timing.add_argument(
+        "--row-shares",
+        nargs="+",
+        type=float,
+        default=[0.25, 1.0],
+        help="Partes finales del train que se miden, en (0, 1] (por defecto 0.25 1.0).",
+    )
+    timing.add_argument(
+        "--max-seconds",
+        type=float,
+        default=900.0,
+        help="Tiempo previsto a partir del cual un caso se estima (por defecto 900).",
+    )
+    timing.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Grupos en paralelo, un proceso por grupo (por defecto 1).",
+    )
+    timing.add_argument(
+        "--budget-hours",
+        type=float,
+        default=8.0,
+        help="Horas disponibles para todos los folds (por defecto 8).",
+    )
+    timing.add_argument(
+        "--folds-in-parallel",
+        type=int,
+        default=6,
+        help="Folds que se ejecutan a la vez (por defecto 6).",
+    )
+    timing.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    timing.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    liquid = subparsers.add_parser(
+        "liquidity-control",
+        description="Cuanto del lead-lag es solo el liquido adelantando al iliquido (MIAX-217).",
+    )
+    liquid.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    liquid.add_argument(
+        "--exclude",
+        nargs="+",
+        default=[],
+        help=(
+            "Monedas fuera del factor y del grafo, p. ej. PEPEUSDT. Usar otra --out-dir para no "
+            "pisar las tablas con todas las monedas."
+        ),
+    )
+    liquid.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    liquid.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    liquid.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    influence = subparsers.add_parser(
+        "coin-influence",
+        description="Cuantas aristas entre las demas monedas caen al quitar cada una (MIAX-237).",
+    )
+    influence.add_argument(
+        "--tests",
+        nargs="+",
+        default=list(DEFAULT_TESTS),
+        help="Inicios de trimestre de prueba, YYYY-MM-DD en UTC (por defecto 2023T1 a 2025T4).",
+    )
+    influence.add_argument(
+        "--symbols",
+        nargs="+",
+        default=None,
+        help="Monedas a quitar una a una (por defecto, todas las de cada fold).",
+    )
+    influence.add_argument(
+        "--by-month",
+        action="store_true",
+        help="Un grafo por mes del test; exige un solo --tests y --symbols.",
+    )
+    influence.add_argument(
+        "--n-shifts",
+        type=int,
+        default=199,
+        help="Desplazamientos circulares del p-valor (por defecto 199).",
+    )
+    influence.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Grafos en paralelo, un proceso por grafo (por defecto 1).",
+    )
+    influence.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    influence.add_argument(
+        "--rebuild", action="store_true", help="Reconstruye los paneles de la cache."
+    )
+    embargo = subparsers.add_parser(
+        "embargo-study",
+        description=(
+            "Hace falta embargo ademas de la purga: autocorrelacion de la respuesta y huecos "
+            "antes del test, decididos solo con 2022 (MIAX-133)."
+        ),
+    )
+    embargo.add_argument(
+        "--horizons",
+        nargs="+",
+        default=list(EMBARGO_HORIZONS),
+        help="Horizontes (por defecto 5m 15m 1h); con menos, la regla puede quedar sin decidir.",
+    )
+    embargo.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Folds a la vez, uno por proceso; cada uno ocupa 2-4 GB (por defecto 1).",
+    )
+    embargo.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    return parser
+
+
+def _run_beta_study(args: argparse.Namespace) -> int:
+    """Subcomando `beta-study`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or any(w < 1 for w in args.windows):
+        logger.error("Las ventanas deben ser enteros >= 1 dia")
+        return 2
+    try:
+        for horizon in args.horizons:
+            bar_factor("1m", horizon)
+    except ValueError as exc:
+        logger.error("Horizonte no valido: %s", exc)
+        return 2
+    try:
+        result = compare_schemes(
+            starts,
+            factors=FACTOR_MAKERS,
+            windows=args.windows,
+            horizons=args.horizons,
+            rebuild=args.rebuild,
+        )
+        write_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de betas: %s", exc)
+        return 1
+    return 0
+
+
+def _run_idio_signal(args: argparse.Namespace) -> int:
+    """Subcomando `idio-signal`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.max_lag < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta trimestres, --max-lag >= 1 y --n-shifts >= 1")
+        return 2
+    try:
+        for horizon in args.horizons:
+            bar_factor("1m", horizon)
+    except ValueError as exc:
+        logger.error("Horizonte no valido: %s", exc)
+        return 2
+    try:
+        result = study_signal(
+            starts,
+            factors=FACTOR_MAKERS,
+            horizons=args.horizons,
+            max_lag=args.max_lag,
+            n_shifts=args.n_shifts,
+            rebuild=args.rebuild,
+        )
+        write_signal_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de senal idiosincratica: %s", exc)
+        return 1
+    verdict = result.decision.iloc[-1]["verdict"]
+    logger.info("Veredicto de senal idiosincratica: %s", verdict)
+    return 0
+
+
+def _run_loo_factor(args: argparse.Namespace) -> int:
+    """Subcomando `loo-factor`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    try:
+        result = compare_loo(args.tests, rebuild=args.rebuild)
+        write_loo_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio del factor leave-one-out: %s", exc)
+        return 1
+    logger.info("Resumen leave-one-out (mediana entre folds):\n%s", result.summary.to_string())
+    return 0
+
+
+def _run_factor_sensitivity(args: argparse.Namespace) -> int:
+    """Subcomando `factor-sensitivity`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if args.reference not in SENSITIVITY_MAKERS:
+        logger.error(
+            "Referencia no valida %r; opciones: %s", args.reference, ", ".join(SENSITIVITY_MAKERS)
+        )
+        return 2
+    try:
+        result = study_factor_sensitivity(
+            args.tests, reference=args.reference, rebuild=args.rebuild
+        )
+        write_factor_sensitivity_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de sensibilidad al factor: %s", exc)
+        return 1
+    logger.info("Resumen de sensibilidad (mediana entre folds):\n%s", result.summary.to_string())
+    return 0
+
+
+def _run_prune_study(args: argparse.Namespace) -> int:
+    """Subcomando `prune-study`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or not 0 < args.max_density <= 1 or not 0 <= args.min_in_coverage <= 1:
+        logger.error("Hacen falta trimestres, --max-density en (0, 1], --min-in-coverage en [0, 1]")
+        return 2
+    if not args.prefix or any(c in args.prefix for c in "/\\"):
+        logger.error("--prefix debe ser un nombre sin separadores de ruta")
+        return 2
+    if args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.method == "pcmci" and args.window != "train":
+        logger.error("--method pcmci exige --window train")
+        return 2
+    if any(not (math.isfinite(f) and f >= 0) for f in args.floors or []) or any(
+        k is not None and k < 1 for k in args.max_in_degrees or []
+    ):
+        logger.error("--floors debe ser >= 0 y --max-in-degrees enteros >= 1 o none")
+        return 2
+    prefix = args.prefix
+    if (args.method, args.window) != ("lead_lag", "test"):
+        prefix = f"{prefix}_{args.window}_{args.method}"  # no pisa las tablas de 068
+    try:
+        folds = study_pruning(
+            args.tests,
+            method=args.method,
+            window=args.window,
+            jobs=args.jobs,
+            n_shifts=args.n_shifts,
+            floors=args.floors,
+            max_in_degrees=args.max_in_degrees or DEFAULT_MAX_IN_DEGREES,
+            rebuild=args.rebuild,
+        )
+        summary = summarize_pruning(folds)
+        write_pruning_tables(folds, summary, prefix=prefix)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de poda: %s", exc)
+        return 1
+    logger.info("Resumen de poda (mediana entre folds):\n%s", summary.to_string())
+    chosen = choose_pruning(
+        folds, max_density=args.max_density, min_in_coverage=args.min_in_coverage
+    )
+    if chosen is None:
+        logger.info("Ninguna combinacion de poda cumple la regla de eleccion")
+    else:
+        logger.info("Poda elegida:\n%s", chosen.to_string())
+    return 0
+
+
+def _run_epps_control(args: argparse.Namespace) -> int:
+    """Subcomando `epps-control`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests:
+        logger.error("Hace falta al menos un trimestre en --tests")
+        return 2
+    try:
+        result = study_epps(args.tests, rebuild=args.rebuild)
+        write_epps_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el control del efecto Epps: %s", exc)
+        return 1
+    logger.info("Resumen por fold del control de Epps:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
+def _run_raw_graph(args: argparse.Namespace) -> int:
+    """Subcomando `raw-graph`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.anchor:
+        logger.error("Hace falta una moneda en --anchor")
+        return 2
+    try:
+        result = study_raw_graph(
+            args.tests, anchor=args.anchor, engine=args.engine, rebuild=args.rebuild
+        )
+        write_raw_graph_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio del grafo crudo: %s", exc)
+        return 1
+    logger.info("Resumen por fold del grafo crudo:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
+def _run_raw_vs_residual(args: argparse.Namespace) -> int:
+    """Subcomando `raw-vs-residual`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests:
+        logger.error("Hace falta al menos un trimestre en --tests")
+        return 2
+    if args.factor not in SENSITIVITY_MAKERS:
+        logger.error(
+            "Factor no valido %r; opciones: %s", args.factor, ", ".join(SENSITIVITY_MAKERS)
+        )
+        return 2
+    if not args.anchor:
+        logger.error("Hace falta una moneda en --anchor")
+        return 2
+    try:
+        result = study_raw_vs_residual(
+            args.tests,
+            factor=args.factor,
+            anchor=args.anchor,
+            engine=args.engine,
+            rebuild=args.rebuild,
+        )
+        write_raw_vs_residual_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la comparacion de grafo crudo y residualizado: %s", exc)
+        return 1
+    logger.info("Resumen crudo frente a residualizado:\n%s", result.summary.to_string(index=False))
+    return 0
+
+
+def _run_network_metrics(args: argparse.Namespace) -> int:
+    """Subcomando `network-metrics`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.top_k < 1:
+        logger.error("Hacen falta trimestres y --top-k >= 1")
+        return 2
+    try:
+        result = study_network(args.tests, top_k=args.top_k, rebuild=args.rebuild)
+        write_network_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de metricas de red: %s", exc)
+        return 1
+    logger.info("Resumen por fold de la red:\n%s", result.folds.to_string(index=False))
+    logger.info("Monedas que mas adelantan:\n%s", result.leaders.head(10).to_string(index=False))
+    return 0
+
+
+def _run_pcmci_vs_corr(args: argparse.Namespace) -> int:
+    """Subcomando `pcmci-vs-corr`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_pcmci_vs_corr(args.tests, jobs=args.jobs, rebuild=args.rebuild)
+        write_pcmci_vs_corr_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la comparacion de PCMCI y correlacion: %s", exc)
+        return 1
+    logger.info("Resumen PCMCI frente a correlacion:\n%s", result.summary.to_string(index=False))
+    return 0
+
+
+def _run_indirect_edges(args: argparse.Namespace) -> int:
+    """Subcomando `indirect-edges`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_indirect_edges(args.tests, jobs=args.jobs, rebuild=args.rebuild)
+        write_indirect_edges_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de aristas indirectas: %s", exc)
+        return 1
+    logger.info("Resumen de aristas indirectas:\n%s", result.summary.to_string(index=False))
+    failed = result.folds.loc[result.folds["error"] != "", "fold"].tolist()
+    if failed:
+        logger.error("Folds sin reparto: %s", ", ".join(failed))
+        return 1
+    return 0
+
+
+def _run_pcmci_timing(args: argparse.Namespace) -> int:
+    """Subcomando `pcmci-timing`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        fold_windows(pd.Timestamp(args.test, tz="UTC"))
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if any(h not in HORIZON_CONFIGS for h in args.horizons):
+        logger.error("--horizons admite %s", ", ".join(HORIZON_CONFIGS))
+        return 2
+    if any(n != 0 and n < 2 for n in args.sizes) or any(t < 1 for t in args.tau_maxs):
+        logger.error("--sizes admite 0 o enteros >= 2 y --tau-maxs enteros >= 1")
+        return 2
+    if any(not 0 < share <= 1 for share in args.row_shares):
+        logger.error("--row-shares debe estar en (0, 1]")
+        return 2
+    if not args.max_seconds > 0 or not args.budget_hours > 0:
+        logger.error("--max-seconds y --budget-hours deben ser > 0")
+        return 2
+    if args.jobs < 1 or args.folds_in_parallel < 1:
+        logger.error("--jobs y --folds-in-parallel deben ser >= 1")
+        return 2
+    try:
+        result = study_pcmci_timing(
+            args.test,
+            horizons=args.horizons,
+            tau_maxs=args.tau_maxs,
+            sizes=args.sizes,
+            row_shares=args.row_shares,
+            max_seconds=args.max_seconds,
+            jobs=args.jobs,
+            budget_hours=args.budget_hours,
+            folds_in_parallel=args.folds_in_parallel,
+            rebuild=args.rebuild,
+        )
+        write_pcmci_timing_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el banco de tiempos de PCMCI: %s", exc)
+        return 1
+    full = result.cases[result.cases["row_share"] == 1.0]
+    logger.info("Casos con el train entero:\n%s", full.to_string(index=False))
+    return 0
+
+
+def _run_liquidity_control(args: argparse.Namespace) -> int:
+    """Subcomando `liquidity-control`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1:
+        logger.error("Hacen falta trimestres y --jobs >= 1")
+        return 2
+    try:
+        result = study_liquidity(
+            args.tests, exclude=args.exclude, jobs=args.jobs, rebuild=args.rebuild
+        )
+        write_liquidity_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el control de liquidez: %s", exc)
+        return 1
+    logger.info("Decision del control de liquidez:\n%s", result.decision.to_string(index=False))
+    return 0
+
+
+def _run_coin_influence(args: argparse.Namespace) -> int:
+    """Subcomando `coin-influence`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.jobs < 1 or args.n_shifts < 1:
+        logger.error("Hacen falta trimestres, --jobs >= 1 y --n-shifts >= 1")
+        return 2
+    if args.by_month and (len(args.tests) != 1 or not args.symbols):
+        logger.error("--by-month exige un solo trimestre en --tests y --symbols")
+        return 2
+    options = {"jobs": args.jobs, "n_shifts": args.n_shifts, "rebuild": args.rebuild}
+    try:
+        if args.by_month:
+            months = study_monthly_influence(args.tests[0], args.symbols, **options)
+            write_monthly_influence_table(months, out_dir=args.out_dir)
+            logger.info("Influencia por mes:\n%s", months.to_string(index=False))
+            return 0
+        result = study_coin_influence(args.tests, symbols=args.symbols, **options)
+        write_coin_influence_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio de influencia por moneda: %s", exc)
+        return 1
+    logger.info("Influencia por fold:\n%s", result.folds.to_string(index=False))
+    return 0
+
+
+def _run_market_lag(args: argparse.Namespace) -> int:
+    """Subcomando `market-lag`: 2 si los argumentos no valen, 1 si falla el trabajo."""
+    try:
+        starts = [pd.Timestamp(text, tz="UTC") for text in args.tests]
+        for start in starts:
+            fold_windows(start)
+    except ValueError as exc:
+        logger.error(
+            "Trimestre no valido (%s); se espera el inicio de un trimestre YYYY-MM-DD", exc
+        )
+        return 2
+    if not args.tests or args.lags < 1:
+        logger.error("Hacen falta trimestres y --lags >= 1")
+        return 2
+    try:
+        result = compare_market_lag(
+            args.tests,
+            lags=args.lags,
+            run_signal=not args.skip_signal,
+            rebuild=args.rebuild,
+        )
+        write_market_lag_tables(result)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo el estudio del retraso respecto al mercado: %s", exc)
+        return 1
+    summary = result.diagnostics.groupby("model", sort=False)["abs_corr_lag1"].median()
+    logger.info("Mediana entre folds de abs_corr_lag1 por modelo:\n%s", summary.to_string())
+    if result.signal_decision is not None:
+        verdicts = result.signal_decision[
+            result.signal_decision["factor"].str.startswith("verdict")
+        ]
+        logger.info("Decision de senal:\n%s", verdicts.to_string(index=False))
+    return 0
+
+
+def _run_embargo_study(args: argparse.Namespace) -> int:
+    """Subcomando `embargo-study`: 2 si los argumentos no valen, 1 si falla algun fold."""
+    if any(h not in EMBARGO_HORIZONS for h in args.horizons) or args.jobs < 1:
+        logger.error("--horizons admite %s y --jobs debe ser >= 1", ", ".join(EMBARGO_HORIZONS))
+        return 2
+    try:
+        result = study_embargo(args.horizons, jobs=args.jobs)
+        write_embargo_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo el estudio del embargo: %s", exc)
+        return 1
+    verdicts = {True: "hace falta embargo", False: "basta la purga", None: "sin decidir"}
+    logger.info(
+        "Decision del embargo:\n%s",
+        result.decision.drop(columns="fold_values").to_string(index=False),
+    )
+    logger.info("Veredicto: %s", verdicts[embargo_verdict(result.decision)])
+    failed = result.acf.loc[result.acf["error"] != "", ["fold", "horizon"]].drop_duplicates()
+    if len(failed):
+        logger.error(
+            "Folds sin medir: %s", ", ".join(f"{f} {h}" for f, h in failed.itertuples(index=False))
+        )
+        return 1
+    return 0
+
+
+# Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
+_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "beta-study": _run_beta_study,
+    "idio-signal": _run_idio_signal,
+    "loo-factor": _run_loo_factor,
+    "factor-sensitivity": _run_factor_sensitivity,
+    "market-lag": _run_market_lag,
+    "prune-study": _run_prune_study,
+    "epps-control": _run_epps_control,
+    "raw-graph": _run_raw_graph,
+    "raw-vs-residual": _run_raw_vs_residual,
+    "network-metrics": _run_network_metrics,
+    "pcmci-vs-corr": _run_pcmci_vs_corr,
+    "indirect-edges": _run_indirect_edges,
+    "pcmci-timing": _run_pcmci_timing,
+    "liquidity-control": _run_liquidity_control,
+    "coin-influence": _run_coin_influence,
+    "embargo-study": _run_embargo_study,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Ejecuta la CLI y devuelve el codigo de salida: 0 bien, 1 fallo del trabajo, 2 argumentos."""
+    try:
+        args = _build_parser().parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as exc:  # argparse sale con 2 ante argumentos invalidos
+        return int(exc.code) if isinstance(exc.code, int) else 2
+    return _COMMANDS[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

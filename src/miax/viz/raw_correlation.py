@@ -12,10 +12,18 @@ from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+from matplotlib import colormaps
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
+from miax.features.correlation import (
+    count_missing_pairs,
+    explained_variance,
+    off_diagonal,
+    raw_correlation,
+    symbols_without_data,
+)
 from miax.features.panel_store import PANEL_DIR, cached_panel
 from miax.features.tails import tail_report
 from miax.ingest.store import DEFAULT_BASE_DIR
@@ -29,13 +37,14 @@ FIGURES_DIR = "reports/figures"
 TABLES_DIR = "reports/tables"
 DPI = 200
 _NUMBER_FORMAT = "%.10g"
-_NEGATIVE_EIGENVALUE_TOLERANCE = 1e-8
 _METHOD_NOTE = (
     "Metodo: correlacion de Pearson por pares sobre retornos log de 1 minuto validos, "
     "sin recortar; "
     "solo observaciones comunes a cada par. Orden: BTC y luego categoria (alfabetico). "
     "Descriptivo del periodo completo: no es una feature ni un filtro."
 )
+MISSING_COLOR = "#d9d9d9"
+_MISSING_NOTE = " Gris = sin dato."
 
 
 class ReportPaths(NamedTuple):
@@ -45,70 +54,6 @@ class ReportPaths(NamedTuple):
     pdf: Path
     summary_csv: Path
     eda_csv: Path
-
-
-def raw_correlation(returns: pd.DataFrame, *, min_periods: int = 1000) -> pd.DataFrame:
-    """Pearson por pares con observaciones comunes; `NaN` si un par tiene menos de `min_periods`.
-
-    Una serie constante, toda `NaN` o con menos de `min_periods` datos queda con su fila, columna y
-    diagonal en `NaN`: no se inventa una correlacion de 1 consigo misma.
-    """
-    if min_periods < 2:
-        raise ValueError(f"min_periods debe ser al menos 2: {min_periods}")
-    if not returns.columns.is_unique:
-        raise ValueError("returns tiene columnas duplicadas")
-    # Solo pares de observaciones del mismo instante: sin retardos, no se mira otra fila.
-    corr = returns.astype("float64").corr(method="pearson", min_periods=min_periods)
-    values = corr.to_numpy(copy=True)
-    # Solo se fija a 1 la diagonal que pandas pudo calcular (sin varianza o sin datos es NaN).
-    diagonal = np.diag(values).copy()
-    np.fill_diagonal(values, np.where(np.isnan(diagonal), np.nan, 1.0))
-    return pd.DataFrame(values, index=corr.index, columns=corr.columns)
-
-
-def _off_diagonal(corr: pd.DataFrame) -> np.ndarray:
-    """Triangulo superior sin la diagonal, como vector (incluye los `NaN`)."""
-    rows, cols = np.triu_indices(len(corr), k=1)
-    return corr.to_numpy(dtype="float64")[rows, cols]
-
-
-def count_missing_pairs(corr: pd.DataFrame) -> int:
-    """Pares distintos (triangulo superior, sin diagonal) de la matriz sin valor."""
-    return int(np.isnan(_off_diagonal(corr)).sum())
-
-
-def explained_variance(corr: pd.DataFrame, *, max_nan_share: float = 0.05) -> np.ndarray:
-    """Autovalores de la matriz de correlacion, de mayor a menor, como fraccion de N.
-
-    Los pares sin valor se sustituyen por la media de los pares con valor; `ValueError` si faltan
-    mas del `max_nan_share` de los pares. El relleno no garantiza una matriz semidefinida positiva:
-    si algun autovalor sale negativo (mas alla de `-1e-8`) lanza `ValueError`.
-    """
-    if not 0.0 <= max_nan_share < 1.0:
-        raise ValueError(f"max_nan_share debe estar en [0, 1): {max_nan_share}")
-    n = len(corr)
-    if n < 2 or corr.shape[1] != n:
-        raise ValueError("la matriz de correlacion debe ser cuadrada y de al menos 2x2")
-    values = corr.to_numpy(dtype="float64", copy=True)
-    pairs = _off_diagonal(corr)
-    missing = np.isnan(pairs)
-    if missing.mean() > max_nan_share:
-        raise ValueError(
-            f"faltan {missing.mean():.1%} de los pares, mas que max_nan_share={max_nan_share:.1%}"
-        )
-    if missing.any():
-        # Rellenar con 0 mentiria (D-02): se usa la media de los pares observados.
-        fill = float(np.nanmean(pairs))
-        values[np.isnan(values)] = fill
-    np.fill_diagonal(values, 1.0)
-    values = (values + values.T) / 2
-    eigenvalues = np.linalg.eigvalsh(values)[::-1]
-    if eigenvalues[-1] < -_NEGATIVE_EIGENVALUE_TOLERANCE:
-        raise ValueError(
-            f"la matriz de correlacion no es semidefinida positiva: autovalor minimo "
-            f"{eigenvalues[-1]:.3g} (el relleno de pares sin valor no lo garantiza)"
-        )
-    return eigenvalues / n
 
 
 def correlation_summary(
@@ -121,7 +66,7 @@ def correlation_summary(
     """Cifras escalares de la matriz: pares, correlacion con `factor` y primeros autovalores."""
     if factor not in corr.columns:
         raise ValueError(f"{factor} no esta en la matriz de correlacion")
-    pairs = _off_diagonal(corr)
+    pairs = off_diagonal(corr)
     pairs = pairs[~np.isnan(pairs)]
     if pairs.size == 0:
         raise ValueError("no hay ningun par con valor")
@@ -155,6 +100,40 @@ def correlation_summary(
     }
 
 
+def summarize_correlation(
+    corr: pd.DataFrame,
+    *,
+    factor: str = "BTCUSDT",
+    high: float = 0.5,
+    max_nan_share: float = 0.05,
+    label: str = "",
+) -> tuple[dict[str, float | int | str], np.ndarray, list[str]]:
+    """Aparta las monedas sin datos (MIAX-213) y devuelve `(resumen, autovalores, apartadas)`.
+
+    Falla si `factor` no tiene datos o si quedan menos de 2 monedas; `label` nombra el periodo.
+    """
+    without = symbols_without_data(corr)
+    if factor in without:
+        raise ValueError(f"{factor} no tiene datos en el periodo {label}")
+    if len(corr) - len(without) < 2:
+        raise ValueError(
+            f"menos de 2 simbolos con datos en el periodo {label}; sin datos: {without}"
+        )
+    if without:
+        logger.warning(
+            "Periodo %s: %d simbolos sin datos, fuera del resumen y de los componentes: %s",
+            label,
+            len(without),
+            ", ".join(without),
+        )
+    # Un par deslistado dentro del periodo es legitimo (D-14): el 5 % solo cuenta pares que faltan
+    # entre monedas con datos. El mapa y la tabla por simbolo usan `corr` completo.
+    kept = corr.drop(index=without, columns=without)
+    summary = correlation_summary(kept, factor=factor, high=high, max_nan_share=max_nan_share)
+    eigenvalues = explained_variance(kept, max_nan_share=max_nan_share)
+    return summary, eigenvalues, without
+
+
 def order_by_category(
     symbols: Sequence[str], categories: Mapping[str, str], *, first: str = "BTCUSDT"
 ) -> list[str]:
@@ -167,7 +146,7 @@ def order_by_category(
     return [first, *rest] if first in names else rest
 
 
-def _groups(
+def category_groups(
     order: Sequence[str], categories: Mapping[str, str], factor: str
 ) -> list[tuple[str, int, int]]:
     """Tramos consecutivos `(etiqueta, inicio, fin)` del orden; el factor va en el suyo."""
@@ -189,12 +168,16 @@ def plot_raw_correlation(
     *,
     title: str,
     factor: str = "BTCUSDT",
+    without_data: Sequence[str] = (),
 ) -> Figure:
-    """Figura de tres paneles: mapa de calor, correlacion con el factor y varianza explicada."""
+    """Figura de tres paneles: mapa de calor, correlacion con el factor y varianza explicada.
+
+    `without_data` son las monedas apartadas del calculo: se anotan en el titulo de (c).
+    """
     order = list(corr.index)
     n = len(order)
     short = [s.removesuffix("USDT") for s in order]
-    groups = _groups(order, categories, factor)
+    groups = category_groups(order, categories, factor)
     palette = [
         "#4c78a8",
         "#f58518",
@@ -217,8 +200,11 @@ def plot_raw_correlation(
 
     # (a) Mapa de calor con escala divergente fija en [-1, 1].
     ax = fig.add_subplot(grid[:, 0])
+    # Copia del colormap: en RdBu_r el blanco es correlacion 0, y una casilla sin dato no puede
+    # parecer un 0 (D-02). No se toca el colormap registrado.
+    cmap = colormaps["RdBu_r"].with_extremes(bad=MISSING_COLOR)
     image = ax.imshow(
-        corr.to_numpy(dtype="float64"), cmap="RdBu_r", vmin=-1.0, vmax=1.0, interpolation="nearest"
+        corr.to_numpy(dtype="float64"), cmap=cmap, vmin=-1.0, vmax=1.0, interpolation="nearest"
     )
     ax.set_xticks(range(n), short, rotation=90, fontsize=6.5)
     ax.set_yticks(range(n), short, fontsize=6.5)
@@ -267,12 +253,16 @@ def plot_raw_correlation(
     ax_c.bar(range(1, len(eigenvalues) + 1), eigenvalues * 100, color="#4c78a8")
     ax_c.set_xlabel("componente principal")
     ax_c.set_ylabel("% de la varianza total")
-    ax_c.set_title(
-        f"(c) Varianza explicada: 1.o {eigenvalues[0]:.1%}, 2.o {eigenvalues[1]:.1%}", fontsize=11
-    )
+    title_c = f"(c) Varianza explicada: 1.o {eigenvalues[0]:.1%}, 2.o {eigenvalues[1]:.1%}"
+    if without_data:
+        dropped = [s.removesuffix("USDT") for s in without_data]
+        shown = ", ".join(dropped[:6]) + (", ..." if len(dropped) > 6 else "")
+        title_c += f"\nsin datos, fuera del calculo ({len(dropped)}): {shown}"
+    ax_c.set_title(title_c, fontsize=11)
     ax_c.set_xlim(0.3, len(eigenvalues) + 0.7)
 
-    fig.text(0.06, 0.02, _METHOD_NOTE, fontsize=8, wrap=True)
+    note = _METHOD_NOTE + (_MISSING_NOTE if corr.isna().to_numpy().any() else "")
+    fig.text(0.06, 0.02, note, fontsize=8, wrap=True)
     return fig
 
 
@@ -386,8 +376,13 @@ def build_raw_correlation_report(
     )
     returns = panel.features["return"][order]
     corr = raw_correlation(returns, min_periods=min_periods)
-    summary = correlation_summary(corr, factor=factor, high=high, max_nan_share=max_nan_share)
-    eigenvalues = explained_variance(corr, max_nan_share=max_nan_share)
+    summary, eigenvalues, without = summarize_correlation(
+        corr,
+        factor=factor,
+        high=high,
+        max_nan_share=max_nan_share,
+        label=f"{start:%Y-%m-%d}",
+    )
 
     label = f"{start:%Y-%m-%d}_{interval}"
     full_summary: dict[str, float | int | str] = {
@@ -395,18 +390,30 @@ def build_raw_correlation_report(
         "interval": interval,
         "n_rows": len(returns),
         "min_periods": min_periods,
+        "n_symbols_in_universe": len(order),
+        "n_symbols_without_data": len(without),
+        "symbols_without_data": ";".join(without),
         **summary,
     }
+    if without:
+        title = (
+            f"Correlacion cruda entre {len(order)} criptoactivos "
+            f"({len(order) - len(without)} con datos), "
+            f"trimestre desde {start:%Y-%m-%d} ({interval})"
+        )
+    else:
+        title = (
+            f"Correlacion cruda entre {len(order)} criptoactivos, "
+            f"trimestre desde {start:%Y-%m-%d} ({interval})"
+        )
     figure = plot_raw_correlation(
         corr,
         categories,
         summary,
         eigenvalues,
-        title=(
-            f"Correlacion cruda entre {len(order)} criptoactivos, "
-            f"trimestre desde {start:%Y-%m-%d} ({interval})"
-        ),
+        title=title,
         factor=factor,
+        without_data=without,
     )
     png, pdf = save_figure(figure, f"raw_correlation_{label}", out_dir=out_dir)
     tables = resolve_repo_path(tables_dir)

@@ -6,7 +6,7 @@
 
 **Trabajo de Fin de Máster** · Máster en Inteligencia Artificial aplicada a los Mercados Financieros (Instituto BME)
 
-**Estado:** propuesta aprobada internamente · fase de ingesta de datos
+**Estado:** datos, residualización y grafo de lead-lag terminados · descubrimiento causal en curso
 
 ---
 
@@ -244,7 +244,7 @@ tfm-miax/
 | Documento | Para qué |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | Reglas obligatorias: flujo, ramas, código, qué no se hace |
-| [docs/project/BACKLOG.md](docs/project/BACKLOG.md) | Las 196 tareas, numeradas por orden de ejecución |
+| [docs/project/BACKLOG.md](docs/project/BACKLOG.md) | Las 221 tareas, numeradas por orden de ejecución |
 | [docs/project/WORKFLOW.md](docs/project/WORKFLOW.md) | Tablero, ramas, PRs, definición de hecho |
 | [docs/project/ESTADO.md](docs/project/ESTADO.md) | Qué está haciendo cada uno ahora mismo |
 | [CHANGELOG.md](CHANGELOG.md) | Qué hace cada versión |

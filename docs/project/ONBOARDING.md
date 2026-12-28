@@ -42,6 +42,8 @@ python scripts/dev/check_setup.py
 
 Te va a decir qué te falta. Arréglalo antes de seguir.
 
+`requirements.txt` instala PyTorch con soporte de GPU en Windows (`cu126`, también funciona sin GPU), la versión CPU en Linux y la estándar en macOS (MIAX-115). En macOS solo existe rueda de torch 2.12.1 para Apple Silicon (arm64, macOS 14 o superior): un Mac Intel no resuelve la instalación.
+
 ### 2.2. Instalar las skills obligatorias
 
 ```bash
@@ -244,13 +246,13 @@ El contrato que evita bloqueos. Si cambias una, **avisas antes, no después**:
 |---|---|
 | Entender el TFM | [README.md](../../README.md) |
 | Las reglas (las carga Claude solo) | [CLAUDE.md](../../CLAUDE.md) |
-| Los 196 tickets | [BACKLOG.md](BACKLOG.md) |
+| Los 221 tickets | [BACKLOG.md](BACKLOG.md) |
 | El proceso de equipo | [WORKFLOW.md](WORKFLOW.md) |
 | Qué hace cada uno ahora | [ESTADO.md](ESTADO.md) |
 | Qué hace cada versión | [CHANGELOG.md](../../CHANGELOG.md) |
 | El tablero | https://trello.com/b/PBzf0gtT/tfm-miax-lead-lag-cripto |
 
-**Los datos no van por Git.** La cache de klines vive en `data/raw/klines/<SÍMBOLO>/<intervalo>/AAAA-MM.parquet` y `data/` está ignorado. Para tenerla, copia la carpeta `klines` del Drive dentro de `data/raw/` y comprueba que se lee con `python -m miax.ingest validate --symbol BTCUSDT`.
+**Los datos no van por Git.** La cache de klines vive en `data/raw/klines/<SÍMBOLO>/<intervalo>/AAAA-MM.parquet` y `data/` está ignorado. Para tenerla, la forma de referencia es descargarla con `python -m miax.ingest sync --universe-files universe.yaml,universe_semiannual.yaml,universe_annual.yaml` (D-27; trae los 12 meses de train de cada fold, MIAX-230). Un zip del Drive solo sirve si se generó después de la 230; los anteriores están incompletos (ver CLAUDE.md §11). Al terminar, `data/raw/klines` debe tener 146 carpetas de símbolo y `python -m miax.ingest coverage --universe` no debe mostrar pares sin caché.
 
 ---
 

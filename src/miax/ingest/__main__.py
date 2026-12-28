@@ -38,7 +38,8 @@ logger = get_logger(__name__)
 
 DEFAULT_INTERVAL = "1m"
 DEFAULT_LOOKBACK_DAYS = 30
-DEFAULT_WARMUP_DAYS = 7
+# 366 dias del train de 12 meses (D-37) mas 7 de la ventana de actividad de `build_panel`.
+DEFAULT_WARMUP_DAYS = 373
 _MAX_UNCACHED_EXAMPLES = 10
 _DATE_FORMAT = "%Y-%m-%d"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
