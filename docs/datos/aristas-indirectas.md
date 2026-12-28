@@ -102,7 +102,7 @@ Las relaciones son muy débiles, y con menos datos dejan de distinguirse del rui
 ## 5. Qué no responde
 
 - Qué moneda concreta explica cada relación.
-- Qué grafo quedaría si PCMCI perdiera menos filas. Convendría mirarlo antes de fijar el grafo causal de los modelos (MIAX-087).
+- Qué grafo quedaría si PCMCI perdiera menos filas. Los grafos de la MIAX-087 se han guardado con la configuración ya decidida, sin mirar esto; si se estudia y cambia algo, se regeneran con un comando.
 - Qué grafo predice mejor: eso lo dicen los modelos.
 
 **Fuga de datos:** no hay. Solo se usan los residuos del train de cada fold, con el factor ajustado en él (D-05).

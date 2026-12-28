@@ -10,7 +10,7 @@ El **grafo de un fold** es el único objeto que pasa de B a C: la matriz de qui�
 
 Es un objeto `FoldGraph` (`miax.graph.FoldGraph`) con su fichero `.npz`. Hay **un grafo por fold**, no uno global (D-05). De un mismo fold puede haber varios que difieren en método, intervalo o factor (sección 8).
 
-**Garantía antifuga como parte del contrato:** el grafo que recibe C se estima **solo con datos anteriores al test del fold** (`estimation_end <= test_start`). Los estudios descriptivos 067–073 construyen el grafo sobre el propio test y **no** pasan por este contrato; el grafo por fold sobre el train es la MIAX-137.
+**Garantía antifuga como parte del contrato:** el grafo que recibe C se estima **solo con datos anteriores al test del fold** (`estimation_end <= test_start`). Los estudios descriptivos 067–073 construyen el grafo sobre el propio test y **no** pasan por este contrato. El grafo causal de cada fold, estimado con su train, ya se genera con un comando (MIAX-087, sección 10); el de correlación a 1 minuto llega con la MIAX-137.
 
 ---
 
@@ -145,5 +145,47 @@ La escritura es atómica (fichero temporal de nombre único en la misma carpeta 
 
 - `GRAPH_FORMAT_VERSION = 2` (en `miax.graph.contract`) cambia cuando cambia el formato en disco. Un fichero de otra versión lanza `ValueError`.
 - **Versión 2 respecto a la 1 (MIAX-234):** `method` e `interval` pasan a ser obligatorios (en el objeto, en `build_fold_graph` y en `meta`), la ruta lleva la carpeta `{method}-{interval}-{factor}`, `graph_path` exige esos tres datos y `factor` se limita a `[a-z0-9_]+`. La dirección y el retardo no cambian. Un fichero de la versión 1 no se carga: se regenera.
-- Los `data/` no se commitean: cada uno genera sus grafos con su caché.
+- Los `data/` no se commitean: cada uno genera sus grafos con su caché (el causal, con el comando de la sección 10).
 - Cualquier cambio de este contrato (dirección, retardo, formato, garantías) se avisa **antes** en [ESTADO.md](../project/ESTADO.md) §3 y con una decisión nueva.
+
+---
+
+## 10. El grafo causal de los 12 folds (MIAX-087)
+
+```bash
+python -m miax.graph causal-folds --jobs 6
+```
+
+Estima con PCMCI un grafo por fold y lo guarda en `data/processed/graphs/pcmci-5m-mean/`. Con 6 procesos, los 12 tardan unos 12 minutos. `--tests 2025-01-01` calcula solo ese. Cada grafo se guarda en cuanto termina; si un fold falla, los demás siguen y el comando acaba con código 1. No admite tests de 2026, que están reservados (D-37).
+
+**Cómo se estima.** Con lo ya decidido: residuos de 5 minutos de los 12 meses de train, con el factor media sin las monedas de precio a saltos (D-86), un retardo (D-72), FDR de Benjamini-Hochberg al 5 % (D-70) y sin poda (D-77). Todo queda escrito en `params`.
+
+**Qué monedas lleva.** Las mismas que el dataset de los modelos (`load_fold_dataset`) y en el mismo orden, así que las posiciones casan. Las que PCMCI descarta por falta de datos siguen en el grafo **sin ninguna arista** y constan en `params["dropped"]`.
+
+Resultado con la caché completa (2026-12-28):
+
+| Test | Monedas | Aristas | Densidad | Aisladas | Nadie las adelanta | Descartadas por PCMCI |
+|---|---:|---:|---:|---:|---:|---|
+| 2023T1 | 38 | 74 | 0,053 | 1 | 8 | — |
+| 2023T2 | 38 | 79 | 0,056 | 2 | 5 | CFX, RNDR |
+| 2023T3 | 39 | 68 | 0,046 | 6 | 8 | CFX, OG |
+| 2023T4 | 32 | 45 | 0,045 | 3 | 7 | MKR |
+| 2024T1 | 38 | 66 | 0,047 | 3 | 4 | TRB |
+| 2024T2 | 37 | 102 | 0,077 | 0 | 2 | — |
+| 2024T3 | 37 | 119 | 0,089 | 0 | 1 | — |
+| 2024T4 | 37 | 106 | 0,080 | 0 | 2 | — |
+| 2025T1 | 39 | 167 | 0,113 | 0 | 0 | — |
+| 2025T2 | 39 | 151 | 0,102 | 1 | 2 | — |
+| 2025T3 | 38 | 193 | 0,137 | 0 | 0 | — |
+| 2025T4 | 38 | 204 | 0,145 | 0 | 2 | — |
+
+«Aisladas» son las monedas sin ninguna arista; «nadie las adelanta» son las que no reciben ninguna, e incluye a las aisladas.
+
+Las aristas de los 12 folds son **las mismas** que las del estudio de la MIAX-085 ([pcmci-vs-correlacion.md](pcmci-vs-correlacion.md)), par a par y con el mismo valor.
+
+**Qué hay que tener en cuenta al usarlo:**
+
+- **El grafo de 2023 es mucho más ralo que el de 2025.** Una moneda a la que nadie adelanta no recibe información del grafo, y en 2023 son entre 5 y 8 por trimestre. Si el grafo aporta menos en 2023, puede ser por esto.
+- **El número de aristas depende en parte de los huecos:** PCMCI solo usa las filas en las que tienen dato todas las monedas que intervienen (MIAX-086). No se ha probado qué grafo saldría perdiendo menos filas.
+- **La validación sale algo optimista.** Los 12 meses incluyen los 2 últimos, que el modelo usa para decidir cuándo parar (D-80). El test no se ve afectado.
+- **Repetir el cálculo da las mismas aristas, pero no los mismos bytes.** Un trimestre repetido con otro número de procesos dio las mismas aristas y retardos, con diferencias de redondeo en el peso (del orden de 1e-17). Para comparar dos ficheros, usa una tolerancia.
