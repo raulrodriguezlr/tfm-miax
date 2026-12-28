@@ -15,13 +15,32 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+---
+
+## [v0.6.0] — 2026-12-28
+
+Cierra la Épica 5 (descubrimiento causal): el grafo causal de cada trimestre de prueba guardado para los modelos, su figura para la memoria, las pruebas con relaciones conocidas y el cuaderno que cuenta la épica entera. Incluye también la comprobación de la Épica 9 de que entre entrenamiento y prueba basta con una hora de separación.
+
+### Añadido · Épica 9 (validación sin fuga)
+- Comprobado que no hace falta dejar más de una hora entre el entrenamiento y la prueba (`python -m miax.eval embargo-study`): la dirección de los movimientos no se arrastra y entrenar pegado al corte no mejora el acierto (MIAX-133)
+
+### Añadido · Épica 5 (descubrimiento causal)
+- Grafo causal de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y guardado en el formato que usa el modelo (`python -m miax.graph causal-folds`). Lleva las mismas monedas y en el mismo orden que los datos de los modelos (MIAX-087)
+- Figura de memoria que compara el grafo de correlación con el de PCMCI (`causal-graph` en `python -m miax.viz`): los dos grafos de un trimestre con las monedas en el mismo sitio, en color las relaciones que sobreviven, caen y aparecen, y el mismo recuento en los 12 trimestres (MIAX-089)
+- Cuaderno `notebooks/03-grafo/01-descubrimiento-causal-epica-5.ipynb` que cuenta toda la Épica 5: por qué engaña la correlación, qué hace PCMCI, qué relaciones sobreviven, por qué caen las demás y cómo son los 12 grafos causales, con las frases listas para la memoria (MIAX-090)
+
+---
+
+## [v0.5.0] — 2026-12-28
+
+Cierra la Épica 4 (grafo de lead-lag) salvo la robustez del escalado ante saltos bruscos (MIAX-236), que queda pendiente, y la exploratoria MIAX-199, aparcada. Trae el grafo de relaciones entre monedas con sus controles, buena parte de la Épica 5 (descubrimiento causal) y las primeras piezas de las Épicas 7, 9 y 10. Las monedas de precio a saltos salen del factor de mercado, y los estudios afectados están repetidos.
+
 ### Añadido · Épica 10 (test económico)
 - Conversión de las predicciones en pesos de cartera, comprando y vendiendo la misma cantidad según el orden de las monedas en cada hora (MIAX-143)
 
 ### Añadido · Épica 9 (validación sin fuga)
 - Recorrido por los 12 trimestres de prueba con ajuste, validación y test separados en el tiempo, y 2026 protegido para que nadie lo use sin querer (MIAX-131)
 - Purga de una hora entre ajuste, validación y test, con una comprobación automática en cada reparto y una prueba de fuga con precios reales estropeados (MIAX-132)
-- Comprobado que no hace falta dejar más de una hora entre el entrenamiento y la prueba (`python -m miax.eval embargo-study`): la dirección de los movimientos no se arrastra y entrenar pegado al corte no mejora el acierto (MIAX-133)
 
 ### Añadido · Épica 7 (baselines predictivos)
 - Definición de la tarea común a todos los modelos: qué se predice, a qué horizontes, con qué grafo y en qué formato se entregan las predicciones (MIAX-101)
@@ -39,18 +58,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Diseño de la web de la defensa en `docs/diseno/ui.md`: una historia de nueve escenas que avanza con el scroll, con el grafo en 3D y vídeos ligados al recorrido, y un laboratorio para explorar los resultados. Se corrigen las dependencias del backlog y se crean los tickets que faltaban (MIAX-233)
 - Visor 3D interactivo del grafo de lead-lag de un trimestre (`python -m miax.viz graph-3d`): las monedas flotan en 3D y al pulsar una se iluminan a quién adelanta y a quién sigue, con un panel de pesos, filtros de fuerza y categoría y giro automático. Se genera con la caché de cada uno en la carpeta nueva `visualizacion/`, donde solo se versiona la plantilla (MIAX-232)
 
-### Añadido · Memoria
-- Plantilla oficial de la memoria del TFM del Instituto BME en `docs/memoria/` (documento principal, clase, un fichero por capítulo, declaración de uso de IA, figuras y bibliografía), sin rellenar, para ir escribiendo la memoria capítulo a capítulo (sin ticket)
-
 ### Añadido · Épica 4 (grafo de lead-lag)
-- Correlación cruzada con retardo entre dos series (`cross_correlation` en `miax.graph.lead_lag`): devuelve la correlación para los retardos de -k a +k, con el signo positivo cuando la primera serie adelanta a la segunda. Reutiliza el cálculo de MIAX-057, que pasa a `miax.graph.lead_lag` sin cambiar su comportamiento (MIAX-061)
-- Barrido de retardos de 1 a L para todos los pares (`lag_sweep` en `miax.graph.lead_lag`): devuelve un cubo `[activo × activo × retardo]` con `corr(e_i(t-l), e_j(t))` y el número de observaciones de cada casilla, con tabla larga `to_frame()` (MIAX-062)
-- Selección del retardo de correlación máxima por par (`select_peak_lags` en `miax.graph.lead_lag`): para cada par ordenado sin diagonal elige el retardo de mayor valor absoluto, con su correlación con signo y su número de observaciones; el empate va al retardo más corto. La regla vive en `peak_lag`, sobre arrays, para aplicarla igual al nulo de MIAX-064 (MIAX-063)
-- p-valor por par del lead-lag con permutación por bloques (`lead_lag_pvalues` en `miax.graph.significance`): desplaza de forma circular el pasado de todas las monedas con los mismos desfases para todos los retardos y aplica a cada desfase el mismo `peak_lag`, de modo que el p-valor cuenta con haber elegido el máximo entre L retardos. Por defecto junta los nulos de todos los pares tras escalarlos por su mediana (`pooled`); `per_pair` da el p-valor de cada pareja sola. Antes de todo escala cada residuo por la desviación típica de los 60 minutos anteriores (`vol_window`, `scale_by_past_volatility`), porque el desplazamiento circular rompe las rachas de volatilidad comunes y sin ello los p-valores salen demasiado bajos. La versión exacta con muchos desfases en GPU o FFT queda en MIAX-228 (MIAX-064)
-- Placebo de calibración del p-valor (`placebo_calibration` en `miax.graph.significance`): calcula los p-valores en los retardos 61 a 65 min, donde no debe haber lead-lag, y devuelve la fracción de pares con p < 0,05 (debe rondar el 5 %). Avisa por log si supera el umbral explícito (0,10) sin lanzar error, para que cada fold lo reporte. `lag_sweep` y `lead_lag_pvalues` aceptan una lista de retardos (`lags`) sin cambiar su comportamiento por defecto (MIAX-229)
-- Nulo exacto por pareja con FFT (`engine="fft"` en `lead_lag_pvalues` y `placebo_calibration`): da el mismo nulo que el cálculo directo, pero lee todos los desfases de cada par de una vez como correlación cruzada circular, de modo que `per_pair` con 9.999 desfases corre en minutos en lugar de horas. La fórmula de la correlación pasa a `correlation_from_sums` (`miax.graph.lead_lag`), compartida por los dos motores sin cambiar el resultado. `compare_pvalue_methods` compara `pooled` (199 desfases) con el exacto (9.999) y devuelve Spearman, fracciones con p < 0,05 y < 0,01 y si cumple la tolerancia (MIAX-228)
-- Corrección de contrastes múltiples por FDR sobre la tabla de p-valores del lead-lag (`benjamini_hochberg` y `fdr_table` en `miax.graph.fdr`): cada par ordenado es un contraste, los p `NaN` quedan fuera del recuento y se devuelve `q_value` y `significant` (`q_value <= alpha`). Benjamini-Hochberg por defecto y Benjamini-Yekutieli opcional (MIAX-065)
-- Aristas dirigidas del grafo de lead-lag (`build_edges` en `miax.graph.edges`): de la tabla ya corregida por FDR se queda con los pares significativos y devuelve una fila por arista `source → target` con su retardo, su peso (`|corr|`), el signo aparte y el `q_value`, ordenadas por peso. Conserva las dos direcciones si ambas son significativas y deja el umbral de peso como parámetro explícito apagado (`min_abs_corr=0.0`), que fija MIAX-068 (MIAX-066)
 - Matriz de adyacencia ponderada del lead-lag (`build_adjacency` y `lag_matrix` en `miax.graph.adjacency`): de la lista de aristas da la matriz N×N que consume el modelo, con fila = quien adelanta y columna = quien sigue, peso `|corr|` (o `corr` con `signed=True`), 0 donde no hay arista y diagonal a 0. Los nodos los fijan los símbolos del fold, así que una moneda sin aristas queda como nodo aislado; el retardo va en otra matriz con `<NA>` donde no hay arista (MIAX-067)
 - Poda del grafo de lead-lag (`prune_edges` en `miax.graph.prune`): quita las aristas significativas con `|corr|` por debajo de 0,015 y deja a cada moneda como mucho sus 8 aristas entrantes más fuertes, para que el grafo no sea una malla completa (densidad mediana de 0,46 a 0,15 en los 12 folds). Los valores se calibran con los trimestres de 2022, que no son test de ningún fold, con una regla fijada de antemano (`prune-study` en `python -m miax.eval`); la construcción del grafo de un fold pasa a `fold_edges` sin cambiar el estudio de 056 (MIAX-068)
 - Correlación y lead-lag de Hayashi-Yoshida para datos asíncronos (`hy_correlation` y `hy_lead_lag` en `miax.graph.hayashi_yoshida`): suma los productos de los cambios de precio de las dos series cuyos intervalos se solapan, sin rellenar una rejilla con el último precio, para el caso de bajar a datos operación a operación (MIAX-069)
@@ -65,7 +73,6 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Explicación de 2024T1: el exceso de relaciones de ese trimestre lo causa PEPE, cuyo precio se movía a saltos de casi el 1 % y ensuciaba el factor de mercado (MIAX-237)
 
 ### Añadido · Épica 5 (descubrimiento causal)
-- Grafo causal de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y guardado en el formato que usa el modelo (`python -m miax.graph causal-folds`). Lleva las mismas monedas y en el mismo orden que los datos de los modelos (MIAX-087)
 - Entorno de descubrimiento causal: `tigramite` 5.2.10.1 (con `joblib`, que necesita y no declara) fijado en `requirements.txt` y comprobado con las versiones de numpy, pandas y scipy del proyecto; un test verifica la versión y que PCMCI con `ParCorr` recupera un enlace inyectado y no encuentra nada en ruido blanco (MIAX-077)
 - Adaptador de los residuos de un fold al formato de `tigramite` (`to_tigramite`): conserva los huecos como `NaN` en vez de rellenarlos con 0, valida el índice temporal y rechaza o descarta las columnas sin datos suficientes o constantes (MIAX-078)
 - PCMCI con `ParCorr` sobre los residuos de un fold (`run_pcmci`): mide si cada moneda adelanta a otra, de 1 a `tau_max` minutos, descontando lo que ya explican las demás, y devuelve la matriz de valores y la de p-valores; lo que no se puede contrastar queda como `NaN` (MIAX-079)
@@ -74,12 +81,29 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - PCMCI restringido a los pares candidatos de la línea base (`run_pcmci(candidates=...)`, `candidate_links`): solo contrasta los pares que la Épica 4 marcó como plausibles más los autorretardos, con todos los retardos de cada par; el resto queda con p=1 para que la corrección FDR use la familia completa y los q-valores sean comparables con los del PCMCI completo (MIAX-083)
 - PCMCI con barras de 5 minutos: `horizon_residuals` da los residuos de un fold a 5 minutos con el factor ajustado solo en el entrenamiento, y con ellos un año de datos de todo el universo pasa a tardar entre 5 y 7 minutos por fold; `docs/datos/pcmci-5-minutos.md` recoge la configuración elegida, los tiempos y lo que se pierde (MIAX-082)
 - Banco de tiempos de PCMCI (`pcmci-timing`): mide cuánto tarda según el número de monedas, el tamaño de la vela y los retardos, y dice qué configuración termina los 12 trimestres en una noche; a 5 minutos cabe de sobra y a 1 minuto con 5 retardos no (MIAX-084)
-- Comparación de PCMCI con la correlación en los 12 trimestres: sobrevive una de cada tres relaciones, y se descubre que el precio a saltos de PEPE infla las de principios de 2024 (MIAX-085)
-- Reparto de las relaciones que PCMCI quita (`indirect-edges`): el 72 % cae porque PCMCI dispone de menos datos, y entre un 21 % y un 23 % porque las explican otras monedas (MIAX-086)
-- Figura de memoria que compara el grafo de correlación con el de PCMCI (`causal-graph` en `python -m miax.viz`): los dos grafos de un trimestre con las monedas en el mismo sitio, en color las relaciones que sobreviven, caen y aparecen, y el mismo recuento en los 12 trimestres (MIAX-089)
-- Poda calibrada para los grafos que usará el modelo: suelo de 0,010 en el de correlación y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
+- Comparación de PCMCI con la correlación en los 12 trimestres: sobrevive cerca de la mitad de las relaciones (48 % en el trimestre mediano), y se descubre que el precio a saltos de PEPE infla las de principios de 2024 (MIAX-085)
+- Reparto de las relaciones que PCMCI quita (`indirect-edges`): el 72 % cae porque PCMCI dispone de menos datos, y un 25 % porque las explican otras monedas (MIAX-086)
+- Poda calibrada para los grafos que usará el modelo: un máximo de 5 flechas de entrada por moneda en el de correlación, sin suelo, y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
 - Pruebas de PCMCI con estructuras causales conocidas: recupera un enlace con su retardo y signo, una cadena A → B → C sin la arista directa A → C, una horquilla, un bucle y un colisionador, y no inventa aristas en ruido puro (MIAX-088)
-- Cuaderno `notebooks/03-grafo/01-descubrimiento-causal-epica-5.ipynb` que cuenta toda la Épica 5: por qué engaña la correlación, qué hace PCMCI, qué relaciones sobreviven, por qué caen las demás y cómo son los 12 grafos causales, con las frases listas para la memoria (MIAX-090)
+
+---
+
+## [v0.4.0] — 2026-12-28
+
+Cierra la Épica 3 (residualización): los tres factores de mercado ajustados solo con el pasado, los controles que evitan mirar al futuro y la comprobación de que queda señal propia después de quitar el mercado. Trae además los primeros pasos de la Épica 4 (grafo de lead-lag).
+
+### Añadido · Memoria
+- Plantilla oficial de la memoria del TFM del Instituto BME en `docs/memoria/` (documento principal, clase, un fichero por capítulo, declaración de uso de IA, figuras y bibliografía), sin rellenar, para ir escribiendo la memoria capítulo a capítulo (sin ticket)
+
+### Añadido · Épica 4 (grafo de lead-lag)
+- Correlación cruzada con retardo entre dos series (`cross_correlation` en `miax.graph.lead_lag`): devuelve la correlación para los retardos de -k a +k, con el signo positivo cuando la primera serie adelanta a la segunda. Reutiliza el cálculo de MIAX-057, que pasa a `miax.graph.lead_lag` sin cambiar su comportamiento (MIAX-061)
+- Barrido de retardos de 1 a L para todos los pares (`lag_sweep` en `miax.graph.lead_lag`): devuelve un cubo `[activo × activo × retardo]` con `corr(e_i(t-l), e_j(t))` y el número de observaciones de cada casilla, con tabla larga `to_frame()` (MIAX-062)
+- Selección del retardo de correlación máxima por par (`select_peak_lags` en `miax.graph.lead_lag`): para cada par ordenado sin diagonal elige el retardo de mayor valor absoluto, con su correlación con signo y su número de observaciones; el empate va al retardo más corto. La regla vive en `peak_lag`, sobre arrays, para aplicarla igual al nulo de MIAX-064 (MIAX-063)
+- p-valor por par del lead-lag con permutación por bloques (`lead_lag_pvalues` en `miax.graph.significance`): desplaza de forma circular el pasado de todas las monedas con los mismos desfases para todos los retardos y aplica a cada desfase el mismo `peak_lag`, de modo que el p-valor cuenta con haber elegido el máximo entre L retardos. Por defecto junta los nulos de todos los pares tras escalarlos por su mediana (`pooled`); `per_pair` da el p-valor de cada pareja sola. Antes de todo escala cada residuo por la desviación típica de los 60 minutos anteriores (`vol_window`, `scale_by_past_volatility`), porque el desplazamiento circular rompe las rachas de volatilidad comunes y sin ello los p-valores salen demasiado bajos. La versión exacta con muchos desfases en GPU o FFT queda en MIAX-228 (MIAX-064)
+- Placebo de calibración del p-valor (`placebo_calibration` en `miax.graph.significance`): calcula los p-valores en los retardos 61 a 65 min, donde no debe haber lead-lag, y devuelve la fracción de pares con p < 0,05 (debe rondar el 5 %). Avisa por log si supera el umbral explícito (0,10) sin lanzar error, para que cada fold lo reporte. `lag_sweep` y `lead_lag_pvalues` aceptan una lista de retardos (`lags`) sin cambiar su comportamiento por defecto (MIAX-229)
+- Nulo exacto por pareja con FFT (`engine="fft"` en `lead_lag_pvalues` y `placebo_calibration`): da el mismo nulo que el cálculo directo, pero lee todos los desfases de cada par de una vez como correlación cruzada circular, de modo que `per_pair` con 9.999 desfases corre en minutos en lugar de horas. La fórmula de la correlación pasa a `correlation_from_sums` (`miax.graph.lead_lag`), compartida por los dos motores sin cambiar el resultado. `compare_pvalue_methods` compara `pooled` (199 desfases) con el exacto (9.999) y devuelve Spearman, fracciones con p < 0,05 y < 0,01 y si cumple la tolerancia (MIAX-228)
+- Corrección de contrastes múltiples por FDR sobre la tabla de p-valores del lead-lag (`benjamini_hochberg` y `fdr_table` en `miax.graph.fdr`): cada par ordenado es un contraste, los p `NaN` quedan fuera del recuento y se devuelve `q_value` y `significant` (`q_value <= alpha`). Benjamini-Hochberg por defecto y Benjamini-Yekutieli opcional (MIAX-065)
+- Aristas dirigidas del grafo de lead-lag (`build_edges` en `miax.graph.edges`): de la tabla ya corregida por FDR se queda con los pares significativos y devuelve una fila por arista `source → target` con su retardo, su peso (`|corr|`), el signo aparte y el `q_value`, ordenadas por peso. Conserva las dos direcciones si ambas son significativas y deja el umbral de peso como parámetro explícito apagado (`min_abs_corr=0.0`), que fija MIAX-068 (MIAX-066)
 
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
@@ -102,6 +126,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Factor media y PCA sin la propia moneda (`LooMeanFactor`, `LooPcaFactor`) y su comparación en los 12 folds (`python -m miax.eval loo-factor`): quitan la dependencia exacta entre residuos, pero no la correlación negativa de fondo, y apenas cambian las correlaciones por pares; la media y el PCA de siempre siguen siendo el residuo principal (MIAX-215)
 - Residuo sin el retraso respecto al mercado (`LaggedFactor`, sobre cualquier factor) y su estudio en los 12 folds (`python -m miax.eval market-lag`): repite el contraste de señal de MIAX-057 y muestra que el lead-lag sobrevive al quitar el mercado de los minutos anteriores; el retraso solo es sistemático con el factor BTC (MIAX-216)
 - Notebook `notebooks/02-residualizacion/01-residualizacion-epica-3.ipynb` que cuenta toda la Épica 3 para quien no ha visto cada ticket: por qué hay que quitar el factor común, los tres factores con datos reales, cómo se evita mirar al futuro, cuánto factor quita cada uno, qué beta usar, si queda señal y los dos controles de robustez, con una interpretación y un veredicto tras cada resultado y las conclusiones para la Épica 4 (MIAX-227)
+
 ### Añadido · Épica 2 (panel y preprocesado)
 - Notebook `notebooks/01-eda/01-panel-epica-2.ipynb` que enseña cómo han quedado los datos tras el preprocesado en los 35 trimestres del universo: explica cada técnica de la Épica 2 con un ejemplo real (rejilla, causas de hueco, validez, retornos al cierre, colas, volatilidad, actividad relativa, panel, barras de 5/15/60 min, caché, contrato y correlación cruda), mide la calidad de los datos, las features, los horizontes y el factor común trimestre a trimestre, y lo interpreta; las tablas salen de `miax.viz.panel_overview`, que carga cada panel una sola vez (MIAX-214)
 

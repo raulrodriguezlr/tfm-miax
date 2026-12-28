@@ -13,7 +13,7 @@
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.3.0` (2026-10-27, en `main` con tag; `v0.2.0` etiquetada en el merge del PR #45) · **Snapshot de `develop`:** `v0.4.0-snapshot.68` (MIAX-213 fue `.1`, MIAX-047 `.2`, MIAX-214 `.3`, MIAX-048 `.4`, la plantilla de la memoria `.5`, MIAX-049 `.6`, MIAX-050 `.7`, MIAX-051 `.8`, MIAX-052 `.9`, MIAX-054 `.10`, MIAX-055 `.11`, MIAX-053 `.12`, MIAX-057 `.13`, MIAX-059 `.14`, MIAX-058 `.15`, MIAX-060 `.16`, MIAX-215 `.17`, MIAX-216 `.18`, MIAX-227 `.19`, las carpetas de notebooks `.20`, MIAX-061 `.21`, MIAX-062 `.22`, MIAX-063 `.23`, MIAX-064 `.24` y MIAX-229 `.25`, MIAX-228 `.26`, MIAX-065 `.27`, MIAX-066 `.28`; MIAX-115 `.29`, integrado sin PR por decisión de Raúl; MIAX-056 `.30`, MIAX-067 `.31`; MIAX-068 `.32`; MIAX-230 `.33`; MIAX-231 `.34`; MIAX-069 `.35`; MIAX-070 `.36`, MIAX-232 `.37`; MIAX-071 `.38`; MIAX-072 `.39`; MIAX-073 `.40`, MIAX-074 `.41`, MIAX-075 `.42`, MIAX-076 `.43`, MIAX-077 `.44`, MIAX-078 `.45`, MIAX-079 `.46`, MIAX-080 `.47`, MIAX-081 `.48`, MIAX-082 `.49`, MIAX-233 `.50`, MIAX-234 `.51`, MIAX-085 `.52`, MIAX-217 `.53`, MIAX-237 `.54`, MIAX-235 `.55`, MIAX-101 `.56`, MIAX-109 `.57`, MIAX-131 `.58`, MIAX-132 `.59`, MIAX-143 `.60`, MIAX-083 `.61`, MIAX-084 `.62`, MIAX-086 `.63`, MIAX-088 `.64`, MIAX-246 `.65`, MIAX-089 `.66`, MIAX-087 `.67`, MIAX-090 `.68`)
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** ninguno todavía; el siguiente merge abre `v0.7.0-snapshot.1`. La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -150,6 +150,14 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-28 · Raúl · Releases v0.4.0, v0.5.0 y v0.6.0
+- **Hecho:** se publican las tres releases que faltaban. `v0.4.0` (Épica 3, residualización) se etiqueta en el merge del PR #82 (MIAX-056, el último ticket de la épica). `v0.5.0` (Épica 4, grafo de lead-lag) en el del PR #108 (MIAX-246). `v0.6.0` (Épica 5, descubrimiento causal) es el merge de `develop` en `main`. En `CHANGELOG.md`, `[Sin publicar]` se reparte entre las tres según cuándo se mergeó cada ticket, y queda uno vacío.
+- **Ojo, la Épica 4 no está cerrada del todo:** falta MIAX-236 (que el escalado por volatilidad aguante los saltos bruscos) y sigue aparcada MIAX-199. Se publica igual por decisión de Raúl, y la release lo dice. Cuando la 236 se cierre irá en la versión en curso.
+- **Las versiones no son puras:** los tickets de varias épicas se mergearon mezclados, así que `v0.5.0` lleva ya buena parte de la Épica 5 y piezas de las Épicas 7, 9 y 10.
+- **Cifras corregidas en el CHANGELOG:** las líneas de 085, 086 y 235 llevaban números anteriores a la 246. Los buenos: sobrevive el 48 % en el trimestre mediano, el 25 % de las que caen lo explican otras monedas, y la poda del grafo de correlación es de 5 entrantes sin suelo.
+- **Ojo (Alonso, MIAX-137; y cualquier rama abierta):** traer `develop` antes del PR. `[Sin publicar]` está vacío y la línea de versión de §1 ha cambiado, así que habrá conflicto: la línea del ticket va bajo el `[Sin publicar]` nuevo.
+- **Integrado sin PR en `develop`**; a `main` va por PR.
 
 ### 2026-12-28 · Raúl · MIAX-090
 - **Hecho:** cuaderno `notebooks/03-grafo/01-descubrimiento-causal-epica-5.ipynb`, con salidas (D-33), que cuenta toda la Épica 5 (077 a 089, 235 y 246): por qué engaña la correlación, qué hace PCMCI, la configuración, qué relaciones sobreviven, por qué caen las demás, los 12 grafos y las frases para la memoria. **Con esto se cierra la Épica 5.**
