@@ -79,6 +79,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Figura de memoria que compara el grafo de correlación con el de PCMCI (`causal-graph` en `python -m miax.viz`): los dos grafos de un trimestre con las monedas en el mismo sitio, en color las relaciones que sobreviven, caen y aparecen, y el mismo recuento en los 12 trimestres (MIAX-089)
 - Poda calibrada para los grafos que usará el modelo: suelo de 0,010 en el de correlación y ninguna poda en el causal, que ya sale con pocas relaciones (MIAX-235)
 - Pruebas de PCMCI con estructuras causales conocidas: recupera un enlace con su retardo y signo, una cadena A → B → C sin la arista directa A → C, una horquilla, un bucle y un colisionador, y no inventa aristas en ruido puro (MIAX-088)
+- Cuaderno `notebooks/03-grafo/01-descubrimiento-causal-epica-5.ipynb` que cuenta toda la Épica 5: por qué engaña la correlación, qué hace PCMCI, qué relaciones sobreviven, por qué caen las demás y cómo son los 12 grafos causales, con las frases listas para la memoria (MIAX-090)
 
 ### Añadido · Épica 8 (GNN temporal)
 - Entorno del modelo de grafos fijado en `requirements.txt`: PyTorch 2.12.1 (con GPU CUDA 12.6 en Windows y solo CPU en Linux y en el CI), PyTorch Geometric 2.8.1 y PyTorch Geometric Temporal 0.56.2 con `torch-scatter` y `torch-sparse`; un test comprueba las versiones, la importación y que GConvGRU y A3TGCN entrenan un paso en CPU, y en GPU si la hay (MIAX-115)
