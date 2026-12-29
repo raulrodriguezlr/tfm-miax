@@ -226,7 +226,7 @@ La 246 ya está decidida (opción A: las monedas de precio a saltos no entran en
 | MIAX-091 | Estimar el grafo por ventana deslizante | 067 | Una secuencia de grafos en el tiempo. Hay una implementación con tests en el PR #98, cerrado sin mergear: se parte de ahí o se dice por qué no |
 | MIAX-092 | Medir similitud entre matrices de adyacencia consecutivas | 091 | Serie temporal de similitud |
 | MIAX-093 | Persistencia de aristas: cuántas sobreviven entre ventanas | 091 | Distribución de vida útil de las aristas |
-| MIAX-094 | Detectar cambios de régimen en la estructura del grafo | 092 | Fechas marcadas de ruptura |
+| MIAX-094 | Detectar cambios de régimen en la estructura del grafo | 092 | Fechas marcadas de ruptura. Cerrado como no concluyente (2026-12-29): con estos grafos no se pueden fechar |
 | MIAX-095 | Estabilidad segmentada por categoría de activo | 091, 027 | ¿Las L1 son más estables que las memecoins? |
 | MIAX-096 | Comparar grafo en periodos de estrés frente a calma | 094 | Dos grafos contrastados |
 | MIAX-097 | Métrica agregada de estabilidad para la memoria | 092, 093 | Un número defendible ante el tribunal |
@@ -399,8 +399,8 @@ Son dos partes en una misma web: **la historia**, nueve escenas que avanzan con 
 | MIAX-187 | Capítulo: metodología | 060, 076, 090 | Incluye las decisiones de diseño y su porqué |
 | MIAX-188 | Capítulo: resultados estadísticos | 114, 123, 125, 126, 141 | Con test de significatividad |
 | MIAX-189 | Capítulo: resultados económicos | 156 | Con sensibilidad a coste y horizonte |
-| MIAX-190 | Capítulo: estabilidad y análisis de régimen | 097 | La inestabilidad se presenta como resultado |
-| MIAX-191 | Capítulo: limitaciones y amenazas a la validez | 181 | Honesto y explícito |
+| MIAX-190 | Capítulo: estabilidad y análisis de régimen | 097 | La inestabilidad se presenta como resultado. Incluye que no se pueden fechar rupturas (texto en `docs/datos/estabilidad-grafo.md` §4.4) |
+| MIAX-191 | Capítulo: limitaciones y amenazas a la validez | 181 | Honesto y explícito. Incluye que la prueba de rupturas no vería ni una grande (`docs/datos/estabilidad-grafo.md` §4.4) |
 | MIAX-192 | Capítulo: conclusiones | 188–191 | Responde la pregunta del §3 del README |
 | MIAX-193 | Bibliografía completa y formateada | 185 | Sin referencias huérfanas |
 | MIAX-194 | Figuras y tablas finales unificadas de estilo | 158, 099 | Mismo estilo en todas |

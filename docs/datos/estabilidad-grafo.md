@@ -198,3 +198,73 @@ python -m miax.eval stability-persistence
 ```
 
 Unos segundos. Tablas en `reports/tables/`: `stability_retention_3m.csv`, `stability_spells_3m.csv` (todas las rachas), `stability_survival_3m.csv` (la curva) y `stability_edges_3m.csv` (cada pareja posible y en cuántas ventanas aparece).
+
+## 4. ¿Hay fechas en las que el grafo cambia de golpe? (MIAX-094)
+
+**Respuesta corta: no concluyente.** No sale ninguna fecha de ruptura, pero la prueba tampoco vería una aunque fuera enorme. No se puede afirmar ni que las hubo ni que no.
+
+### 4.1. Qué se busca y cómo
+
+Una **ruptura** (o cambio de régimen) es una fecha a partir de la cual el mapa de relaciones es otro. Es distinto de la deriva, que es cambiar un poco cada mes.
+
+- Se compara cada par de grafos contando cuántas relaciones comparten frente a las que compartirían por azar.
+- En cada fecha posible se mira si los grafos de antes y los de después se parecen entre sí menos que los de un mismo lado. Esa diferencia, en unidades de la variación normal de la serie, es el **contraste**.
+- El límite para marcar una fecha sale de 1.000 series inventadas sin ninguna ruptura, incluidas varias que derivan poco a poco. Se toma el caso más exigente.
+- Correlación con 57 ventanas de 1 mes (6 a cada lado). PCMCI con 19 trimestres naturales (4 a cada lado), porque con 1 mes no es utilizable (§1).
+
+### 4.2. Resultado en los datos reales
+
+| | Mayor contraste | Fecha de ese máximo | Límite para marcarla | ¿Ruptura? |
+|---|---|---|---|---|
+| Correlación | 1,5 | marzo de 2024 | 5,5 | No |
+| PCMCI | 2,2 | julio de 2022 | 4,9 | No |
+
+Tampoco sale ninguna con la otra anchura probada (4 y 3 ventanas a cada lado) ni usando solo las monedas presentes en toda la serie. Las fechas de la tabla son solo dónde cae el máximo: valores así son normales sin ninguna ruptura, y no se deben citar como cambios.
+
+### 4.3. Por qué no basta para decir que no las hubo
+
+Para saber si el método las vería, se **planta** una ruptura en los grafos reales: a partir de una fecha al azar se intercambian monedas entre sí, con todas sus relaciones. Se repite 200 veces por tamaño.
+
+| Monedas intercambiadas | Correlación: la detecta | PCMCI: la detecta |
+|---|---|---|
+| 25 % | 0 % | 3 % |
+| 50 % | 1,5 % | 7,5 % |
+| 75 % | 0,5 % | 11 % |
+| 100 % | 0,5 % | 10 % |
+
+Ni cambiando todas las monedas a la vez se detecta más de una de cada nueve veces. El motivo es el de la §2 y la §3: el grafo ya cambia tanto de una ventana a otra que un cambio grande no destaca.
+
+**No es un fallo de la prueba.** La misma ruptura plantada en series inventadas que cambian un 5 % en cada ventana se detecta casi siempre con correlación (95 a 100 % al intercambiar la mitad de las monedas o más). En series que cambian un 60 % en cada ventana no se detecta nunca. Lo que decide es cuánto cambia el grafo por su cuenta.
+
+Con PCMCI influye además que hay solo 19 ventanas: ve poco incluso en series inventadas tranquilas (69 % como mucho). Entre el 8 y el 13 % de sus pruebas tienen algún par de grafos sin relaciones comparables y cuentan como no detectadas; tratadas de otra forma, la detección subiría 2,5 puntos como mucho.
+
+**Con series inventadas parecía mucho mejor:** al cambiar el 45 % de las relaciones, la correlación lo detectaba el 84 % de las veces. En correlación, la variación real es entre dos y tres veces la de esas series. Una calibración solo con datos inventados habría llevado a escribir «no hubo rupturas», que no está demostrado.
+
+### 4.4. Para la memoria
+
+Texto propuesto (capítulo de estabilidad y régimen, MIAX-190, y limitaciones, MIAX-191):
+
+> Se buscaron fechas de ruptura estructural en la secuencia de grafos entre 2021 y 2025 sin imponer ningún suceso de antemano. Ninguna superó el umbral. Este resultado no permite concluir que la estructura fuera estable: al introducir de forma artificial una ruptura en los grafos reales, intercambiando todas las monedas a partir de una fecha, el procedimiento solo la detectó en el 0,5 % de los casos con correlación y en el 10 % con PCMCI. La variación habitual del grafo entre ventanas es tan alta que oculta incluso cambios de esa magnitud. Con esta resolución, por tanto, no es posible fechar cambios de régimen.
+
+- **Se puede decir:** con grafos de 1 y 3 meses no se pueden fechar cambios de régimen, porque la variación normal los tapa.
+- **No se puede decir:** «el grafo no tuvo cambios de régimen», ni «LUNA, FTX o el ETF no cambiaron nada».
+- **Conviene contar también el método:** se comprobó qué era capaz de ver la prueba antes de interpretar su silencio.
+- **No confundir con la MIAX-096**, que compara periodos de crisis y calma elegidos de antemano. Es otra pregunta y puede tener respuesta aunque esta no la tenga.
+
+### 4.5. Qué se descartó por el camino
+
+1. **Buscar cortes barajando los meses** (estadístico de energía con permutaciones). Sin ninguna ruptura, marcaba alguna en el 21,5 % de las series estables y en el 75 % de las que derivan. El límite fijado era el 10 %. Se descartó sin tocar los datos reales.
+2. **Mirar solo el parecido entre los dos lados del corte**, sin compararlo con el de dentro de cada lado. En los ensayos con series inventadas de 57 ventanas no detectaba casi nada.
+3. **El método de la §4.1** pasó la calibración (4,6 % de falsas como mucho) y es el que se aplicó. Su falta de vista con los datos reales se midió después de conocer el resultado, y no se cambió nada a raíz de ello.
+
+Probar otro método, por ejemplo sobre las correlaciones sin recortar, iría en ticket propio y con una condición previa: que detecte rupturas plantadas en los datos reales. La detección con dos o más rupturas en la misma serie no se ha medido.
+
+### 4.6. Cómo se repite
+
+```bash
+python -m miax.eval stability-regimes --jobs 6              # busca rupturas (1 min)
+python -m miax.eval stability-regimes --calibrate --jobs 6  # falsas alarmas (2 min)
+python -m miax.eval stability-regimes --power --jobs 6      # rupturas plantadas (1 min)
+```
+
+Tablas en `reports/tables/`: `stability_breaks_{1,3}m.csv` (rupturas, vacías), `stability_contrast_{1,3}m.csv` (el contraste de cada fecha), `stability_breaks_calibration.csv` y `stability_breaks_power.csv`.
