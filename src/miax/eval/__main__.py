@@ -3,8 +3,8 @@
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
-`embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity` y
-`stability-persistence`.
+`embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity`,
+`stability-persistence` y `stability-regimes`.
 """
 
 from __future__ import annotations
@@ -91,9 +91,17 @@ from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
 from miax.eval.stability_study import (
+    calibrate_breaks,
+    calibration_passes,
+    planted_power,
+    regime_edge_counts,
     study_persistence,
+    study_regimes,
     study_similarity,
+    write_calibration_table,
     write_persistence_tables,
+    write_power_table,
+    write_regime_tables,
     write_similarity_tables,
 )
 from miax.features.resample import bar_factor
@@ -666,6 +674,44 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
     )
     persistence.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    regimes = subparsers.add_parser(
+        "stability-regimes",
+        description="Fechas de ruptura en la secuencia de grafos por ventana (MIAX-094).",
+    )
+    regimes.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    regimes.add_argument(
+        "--series",
+        type=int,
+        default=1000,
+        help="Series inventadas por escenario (por defecto 1000).",
+    )
+    mode = regimes.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--calibrate",
+        action="store_true",
+        help="Solo mide falsas rupturas y aciertos; sale con 1 si las falsas pasan del limite.",
+    )
+    mode.add_argument(
+        "--power",
+        action="store_true",
+        help="Solo mide cuantas rupturas plantadas en los grafos guardados se detectan.",
+    )
+    regimes.add_argument(
+        "--plants",
+        type=int,
+        default=200,
+        help="Rupturas plantadas por tamano con --power (por defecto 200).",
+    )
+    regimes.add_argument("--jobs", type=int, default=1, help="Escenarios a la vez (por defecto 1).")
+    regimes.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
@@ -1325,6 +1371,43 @@ def _run_stability_persistence(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_stability_regimes(args: argparse.Namespace) -> int:
+    """Subcomando `stability-regimes`: 2 argumentos, 1 si falla algo o la calibracion no pasa."""
+    # Con menos de 19 series ningun p-valor baja de 0,05 y la calibracion pasaria en vacio.
+    if args.series < 19 or args.jobs < 1 or args.plants < 1:
+        logger.error("--series debe ser >= 19, y --jobs y --plants >= 1")
+        return 2
+    try:
+        if args.calibrate:
+            table = calibrate_breaks(
+                regime_edge_counts(args.methods), n_series=args.series, jobs=args.jobs
+            )
+            write_calibration_table(table, out_dir=args.out_dir)
+            logger.info("Calibracion de rupturas:\n%s", table.to_string(index=False))
+            if not calibration_passes(table):
+                logger.error("Las falsas rupturas pasan del 10 %%: el metodo no vale")
+                return 1
+            return 0
+        if args.power:
+            table = planted_power(
+                args.methods, n_plants=args.plants, n_series=args.series, jobs=args.jobs
+            )
+            write_power_table(table, out_dir=args.out_dir)
+            logger.info("Rupturas plantadas:\n%s", table.to_string(index=False))
+            return 0
+        for result in study_regimes(args.methods, n_series=args.series, jobs=args.jobs):
+            write_regime_tables(result, out_dir=args.out_dir)
+            logger.info("Rupturas de %s:\n%s", result.method, result.breaks.to_string(index=False))
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo el estudio de rupturas: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months 1` (lead_lag) o 3 (pcmci)",
+            exc,
+        )
+        return 1
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1347,6 +1430,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "graph-windows": _run_graph_windows,
     "stability-similarity": _run_stability_similarity,
     "stability-persistence": _run_stability_persistence,
+    "stability-regimes": _run_stability_regimes,
 }
 
 
