@@ -13,7 +13,9 @@ import pytest
 from miax.graph.contract import FoldGraph, validate_fold_graph
 from miax.graph.stability import (
     DECAY_COLUMNS,
+    OVERLAP_COLUMNS,
     PAIR_COLUMNS,
+    coin_overlap,
     degree_probabilities,
     graph_similarity,
     observable_symbols,
@@ -509,3 +511,98 @@ def test_decay_medians_quartiles_and_counts() -> None:
         if name not in ("jaccard", "jaccard_excess"):
             assert row[name] == pytest.approx(0.15), name
     assert np.isnan(decay.iloc[0]["jaccard_excess"])
+
+
+# --- coin_overlap (MIAX-095) ---
+
+# Fila adelanta a columna: B recibe de A y C, C de A, A de D.
+OWN_A = {"AB": (1, 0.3), "CB": (1, 0.3), "AC": (1, 0.3), "DA": (1, 0.3)}
+# B recibe de A y D, A de C y D.
+OWN_B = {"AB": (2, -0.3), "DB": (1, 0.3), "CA": (1, 0.3), "DA": (1, 0.3)}
+CATS = {"A": "l1", "B": "l1", "C": "meme", "D": "meme"}
+
+
+def _counts(table: pd.DataFrame) -> dict[str, list]:
+    assert list(table.columns) == OVERLAP_COLUMNS
+    return {name: table[name].tolist() for name in OVERLAP_COLUMNS}
+
+
+@pytest.mark.parametrize(
+    ("side", "n_a", "n_b", "shared", "union", "cells"),
+    [
+        ("in", [1, 2, 1, 0], [2, 2, 0, 0], [1, 1, 0, 0], [2, 3, 1, 0], 3),
+        ("out", [2, 0, 1, 1], [1, 0, 1, 2], [1, 0, 0, 1], [2, 0, 2, 2], 3),
+        ("within", [0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], 1),
+    ],
+)
+def test_coin_overlap_by_hand(
+    side: str, n_a: list, n_b: list, shared: list, union: list, cells: int
+) -> None:
+    """Las tres direcciones calculadas a mano."""
+    table = coin_overlap(_graph("ABCD", OWN_A), _graph("ABCD", OWN_B), side=side, categories=CATS)
+    got = _counts(table)
+    assert got["symbol"] == list("ABCD")
+    assert (got["n_a"], got["n_b"]) == (n_a, n_b)
+    assert (got["n_shared"], got["n_union"]) == (shared, union)
+    assert got["cells"] == [cells] * 4
+    expected = [a * b / cells for a, b in zip(n_a, n_b, strict=True)]
+    assert got["expected_shared"] == pytest.approx(expected)
+
+
+def test_coin_overlap_default_side_is_in() -> None:
+    """Por defecto, las aristas que se reciben."""
+    a, b = _graph("ABCD", OWN_A), _graph("ABCD", OWN_B)
+    pd.testing.assert_frame_equal(coin_overlap(a, b), coin_overlap(a, b, side="in"))
+
+
+@pytest.mark.parametrize("where", ["a", "b"])
+def test_coin_overlap_unobservable_counterpart_counts_nowhere(where: str) -> None:
+    """D en `dropped` de un grafo: sus aristas no cuentan en ninguno de los dos."""
+    dropped = {"a": None, "b": None, where: ["D"]}
+    a = _graph("ABCD", OWN_A, dropped=dropped["a"])
+    b = _graph("ABCD", OWN_B, dropped=dropped["b"])
+    got = _counts(coin_overlap(a, b))
+    assert got["symbol"] == list("ABC")
+    assert got["n_a"] == [0, 2, 1]
+    assert got["n_b"] == [1, 1, 0]
+    assert got["n_shared"] == [0, 1, 0]
+    assert got["cells"] == [2, 2, 2]
+
+
+def test_coin_overlap_coin_entering_or_leaving() -> None:
+    """D solo esta en el primero y E solo en el segundo; el segundo va en otro orden."""
+    a = _graph("ABCD", OWN_A)
+    b = _graph("ECBA", {"AB": (1, 0.3), "EB": (1, 0.3), "CA": (1, 0.3), "EA": (1, 0.3)})
+    got = _counts(coin_overlap(a, b))
+    assert got["symbol"] == list("ABC")
+    assert got["n_a"] == [0, 2, 1]
+    assert got["n_b"] == [1, 1, 0]
+    assert got["n_shared"] == [0, 1, 0]
+    assert got["cells"] == [2, 2, 2]
+
+
+@pytest.mark.parametrize("categories", [None, {"A": "l1", "B": "l1", "C": "meme"}])
+def test_coin_overlap_within_needs_categories(categories: dict | None) -> None:
+    """Sin categorias completas no hay `within`."""
+    graph = _graph("ABCD", OWN_A)
+    with pytest.raises(ValueError, match="within"):
+        coin_overlap(graph, graph, side="within", categories=categories)
+
+
+def test_coin_overlap_no_common_coins_is_empty() -> None:
+    """Sin monedas comunes, tabla vacia."""
+    table = coin_overlap(_graph("AB", {"AB": (1, 0.3)}), _graph("CD", {"CD": (1, 0.3)}))
+    assert table.empty and list(table.columns) == OVERLAP_COLUMNS
+
+
+def test_coin_overlap_rejects_unknown_side() -> None:
+    """Lado desconocido."""
+    with pytest.raises(ValueError, match="side"):
+        coin_overlap(_graph("AB"), _graph("AB"), side="both")
+
+
+@pytest.mark.parametrize("other", [{"method": "lead_lag"}, {"interval": "1m"}, {"factor": "pca"}])
+def test_coin_overlap_rejects_mixtures(other: dict) -> None:
+    """Metodo, intervalo o factor distintos."""
+    with pytest.raises(ValueError, match="no comparables"):
+        coin_overlap(_graph("AB"), _graph("AB", **other))

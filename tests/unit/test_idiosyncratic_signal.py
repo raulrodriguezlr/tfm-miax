@@ -593,6 +593,7 @@ def test_registry_has_all_subcommands() -> None:
         "stability-similarity",
         "stability-persistence",
         "stability-regimes",
+        "stability-categories",
     }
 
 

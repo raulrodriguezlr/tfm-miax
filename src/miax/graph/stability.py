@@ -5,7 +5,7 @@ Funciones puras sobre `FoldGraph` ya estimados: no se reestima nada.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -14,6 +14,18 @@ from miax.graph.contract import FoldGraph
 from miax.utils.logging import get_logger
 
 log = get_logger(__name__)
+
+# `in`: aristas que recibe la moneda; `out`: las que salen; `within`: recibidas de su categoria.
+SIDES = ("in", "out", "within")
+OVERLAP_COLUMNS = [
+    "symbol",
+    "n_a",
+    "n_b",
+    "n_shared",
+    "n_union",
+    "expected_shared",
+    "cells",
+]
 
 _COUNT_FIELDS = ["n_common", "n_edges_a", "n_edges_b", "n_shared"]
 _METRIC_FIELDS = [
@@ -131,17 +143,66 @@ def align_common(
     return common, ix_a, ix_b
 
 
+def _check_comparable(a: FoldGraph, b: FoldGraph) -> None:
+    """`ValueError` si los dos grafos no comparten metodo, intervalo y factor."""
+    for name in ("method", "interval", "factor"):
+        if getattr(a, name) != getattr(b, name):
+            raise ValueError(
+                f"grafos no comparables, {name}: {getattr(a, name)!r} y {getattr(b, name)!r}"
+            )
+
+
+def coin_overlap(
+    a: FoldGraph,
+    b: FoldGraph,
+    *,
+    side: str = "in",
+    categories: Mapping[str, str] | None = None,
+) -> pd.DataFrame:
+    """Aristas propias y compartidas de cada moneda observable comun; `side` es uno de `SIDES`.
+
+    `expected_shared` es el azar `n_a * n_b / cells`; `within` exige `categories`.
+    """
+    if side not in SIDES:
+        raise ValueError(f"side debe ser uno de {SIDES}: {side!r}")
+    _check_comparable(a, b)
+    common, ix_a, ix_b = align_common(a, b)
+    n = len(common)
+    allowed = ~np.eye(n, dtype=bool)
+    if side == "within":
+        if categories is None or not set(common) <= set(categories):
+            raise ValueError("side='within' exige la categoria de cada moneda comun")
+        labels = np.array([categories[s] for s in common], dtype=object)
+        allowed &= labels[:, None] == labels[None, :]
+    # Fila adelanta a columna: lo que recibe una moneda esta en su columna.
+    axis = 1 if side == "out" else 0
+    edges_a = (a.lag[ix_a] > 0) & allowed
+    edges_b = (b.lag[ix_b] > 0) & allowed
+    n_a, n_b = edges_a.sum(axis=axis), edges_b.sum(axis=axis)
+    n_shared = (edges_a & edges_b).sum(axis=axis)
+    cells = allowed.sum(axis=axis)
+    expected = np.divide(n_a * n_b, cells, out=np.zeros(n), where=cells > 0)
+    return pd.DataFrame(
+        {
+            "symbol": common,
+            "n_a": n_a,
+            "n_b": n_b,
+            "n_shared": n_shared,
+            "n_union": n_a + n_b - n_shared,
+            "expected_shared": expected,
+            "cells": cells,
+        },
+        columns=OVERLAP_COLUMNS,
+    )
+
+
 def graph_similarity(a: FoldGraph, b: FoldGraph) -> dict[str, float | int]:
     """Parecido de dos grafos en sus monedas observables comunes, alineadas por nombre.
 
     `jaccard_chance` es una aproximacion: cociente de esperanzas con las aristas puestas al azar.
     `jaccard_chance_degree` es la misma con el azar que conserva los grados de cada moneda.
     """
-    for name in ("method", "interval", "factor"):
-        if getattr(a, name) != getattr(b, name):
-            raise ValueError(
-                f"grafos no comparables, {name}: {getattr(a, name)!r} y {getattr(b, name)!r}"
-            )
+    _check_comparable(a, b)
     common, ix_a, ix_b = align_common(a, b)
     n = len(common)
     lag_a, lag_b = a.lag[ix_a], b.lag[ix_b]
