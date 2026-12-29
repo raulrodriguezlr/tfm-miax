@@ -13,7 +13,7 @@
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.3` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.4` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -116,6 +116,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-89 | **El escalado por volatilidad sigue en 60 minutos (MIAX-236, confirma D-49):** no se cambia la ventana ni se añade una EWMA. El caso sintético violento de `test_lead_lag_recovery.py` queda como límite aceptado (`xfail` estricto, sin tocar generador ni cota). `vol_window=15` con `vol_min_periods=8` queda probado como alternativa si un placebo futuro sale fuera de límite. | Regla fijada antes de mirar los datos reales, con los cuatro trimestres de 2022: placebo máximo con 60 minutos 4,9 % (límite 10 %); la ventana de 15 lo mejora como mucho en 0,7 puntos (límite 3); Jaccard mediano entre los dos grafos 0,83 (límite 0,5) y mismo signo en el 99 % (límite 90 %). En las semanas de LUNA y FTX el placebo es del 4,0 % y el 4,4 %. En sintético, la ventana de 60 da un 31 % de paneles con relaciones falsas, la de 15 un 9 % y la volatilidad verdadera un 8,5 %. Detalle en `docs/datos/escalado-volatilidad.md`. | MIAX-236 |
 | D-90 | **Grafos por ventana para medir la estabilidad (MIAX-091):** ventanas de 3 meses naturales con paso de 1 mes, que acaban entre 2021-07-01 y 2026-01-01, con PCMCI (5 min, sin poda) y correlación (1 min, poda de D-58). Monedas de la lista del trimestre en que acaba la ventana; factor media ajustado con la propia ventana. Las comparaciones principales se hacen entre ventanas separadas 3 meses, que no comparten datos. | 3 meses es el tamaño con el que se calibró la poda y encaja con los trimestres de prueba (D-37). Con 1 mes, PCMCI se queda en 12 relaciones de mediana y un mes sale vacío; esa serie se usa solo con correlación, para fechar rupturas. Dos ventanas con meses en común se parecen aunque nada sea estable. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-091 |
 | D-91 | **El grafo de 3 meses es poco estable (MIAX-092):** entre ventanas contiguas sin datos en común, el exceso de Jaccard sobre el azar es de 0,12 (correlación) y 0,09 (PCMCI), por debajo del límite de 0,2 fijado antes de mirar. La memoria no puede dar por hecho que las relaciones de un trimestre valen para el siguiente. No cambia ningún parámetro del modelo. | Se repite más de lo que daría el azar (PCMCI: 23 % de las relaciones frente a un 4 %; correlación: 34 % frente a un 17 %) y con el mismo signo, pero lejos de ser estable. Sin separar el cambio real del ruido de estimación (queda para MIAX-097), y medido con grafos de 3 meses, no con los de 12 que usa el modelo. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-092 |
+| D-92 | **La relación típica dura una ventana, con un núcleo pequeño que persiste (MIAX-093):** la memoria debe decir que la mayoría de las relaciones estimadas con 3 meses no se repite al trimestre siguiente, y que una minoría con sentido económico se mantiene años. No cambia ningún parámetro del modelo. | Regla fijada antes de mirar: típica de una ventana si menos de la mitad de las nuevas pasa a la siguiente. Pasan el 17 % (PCMCI) y el 32 % (correlación). En PCMCI la retención se queda plana (23 % a 3 meses, 18 % a 2 años, frente a un 7 u 8 % por azar con grados), lo que indica mezcla de relaciones pasajeras y constantes, no desgaste. Durar una ventana no prueba que sea falsa: una relación débil entra y sale del corte de significación. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-093 |
 
 ---
 
@@ -153,6 +154,15 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-29 · Raúl · MIAX-093
+- **Hecho:** `python -m miax.eval stability-persistence` mide cuántas ventanas seguidas dura cada relación. Funciones puras en `src/miax/graph/persistence.py`. Tablas `reports/tables/stability_{retention,spells,survival,edges}_3m.csv`. Documento: `docs/datos/estabilidad-grafo.md` §3.
+- **Resultado: D-92.** La relación típica dura **una sola ventana** de 3 meses: solo el 17 % de las nuevas de PCMCI y el 32 % de las de correlación siguen en la siguiente (por azar, 5 % y 17 %). El ticket pedía decirlo si pasaba, y pasa.
+- **Lo bueno:** hay un núcleo pequeño muy constante y con sentido económico. Con PCMCI, BNB adelanta a CAKE en 30 de 30 ventanas, SOL a JUP en 12 de 12, DOGE a SHIB en 39 de 48 y ARB a OP en 19 de 27. Son 22 parejas presentes en la mitad o más de sus ventanas, cuando por azar no habría ninguna.
+- **Idea para más adelante, sin decidir:** usar en el modelo solo las relaciones que se repiten en varias ventanas anteriores. Habría que elegirlas siempre con datos anteriores al test y en ticket propio.
+- **Fallo encontrado en la auditoría y corregido antes de leer resultados:** una relación vista por primera vez en la última ventana contaba como si hubiera durado más de una, lo que alargaba las duraciones.
+- **Comprobado aparte:** las 13.336 rachas y las curvas se rehicieron con otro código y coinciden.
+- **Integrado sin PR**, por decisión de Raúl.
 
 ### 2026-12-29 · Raúl · MIAX-092
 - **Hecho:** `python -m miax.eval stability-similarity` compara todos los grafos por ventana de la 091 dos a dos. Funciones puras en `src/miax/graph/stability.py` y estudio en `src/miax/eval/stability_study.py`. Tablas `reports/tables/stability_{pairs,series,decay}_3m.csv`. Documento: `docs/datos/estabilidad-grafo.md` §2.
