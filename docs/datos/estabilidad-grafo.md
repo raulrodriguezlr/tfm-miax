@@ -65,3 +65,59 @@ from miax.eval.graph_windows import load_window_graphs
 
 graphs = load_window_graphs("pcmci")  # 55 grafos ordenados por fecha
 ```
+
+## 2. ¿Se parecen dos grafos seguidos? (MIAX-092)
+
+**Respuesta corta: poco.** El grafo de un trimestre se parece al del trimestre siguiente más que por casualidad, pero mucho menos de lo que haría falta para llamarlo estable.
+
+### 2.1. Cómo se mide
+
+Se comparan dos grafos mirando solo las monedas que están en los dos, emparejadas por nombre.
+
+- **Jaccard:** relaciones que están en los dos grafos, dividido entre las que están en alguno. 1 si son idénticos, 0 si no comparten ninguna. Una relación tiene dirección: que BTC adelante a SOL no es lo mismo que al revés.
+- **Azar:** el Jaccard que saldría con el mismo número de relaciones repartidas a ciegas.
+- **Exceso:** cuánto del camino entre el azar y la identidad se recorre. 0 es puro azar y 1 es idéntico. Es la medida principal.
+- **Exceso con grados:** lo mismo, pero con un azar más exigente que respeta cuántas relaciones salen y entran de cada moneda. Responde si se repiten **las parejas** o solo **las monedas activas**.
+- **Mismo signo:** de las relaciones que se repiten, cuántas mantienen el sentido (si la primera sube, la segunda sube, o al revés).
+
+**La comparación que cuenta es la de ventanas separadas 3 meses**, que no comparten ningún dato. Dos ventanas separadas 1 mes comparten dos tercios de sus datos y se parecen por construcción.
+
+### 2.2. Regla fijada antes de mirar
+
+- Exceso mediano a 3 meses de 0,5 o más: estable. Menos de 0,2: casi no se parece más que al azar. En medio: parcialmente estable.
+- Si el exceso cae menos de 0,1 entre 3 y 12 meses, la diferencia entre grafos no crece con el tiempo y apunta a ruido de estimación. Si cae más, hay evolución.
+
+El azar con grados se añadió después de fijar la regla y antes de abrir ninguna tabla. No cambia la regla.
+
+### 2.3. Resultado
+
+Medianas de todas las parejas de ventanas con esa separación:
+
+| Separación | Datos en común | Correlación: Jaccard | Exceso | Exceso con grados | PCMCI: Jaccard | Exceso | Exceso con grados |
+|---|---|---|---|---|---|---|---|
+| 1 mes | 2/3 | 0,43 | 0,38 | 0,30 | 0,30 | 0,28 | 0,25 |
+| 2 meses | 1/3 | 0,28 | 0,21 | 0,14 | 0,16 | 0,14 | 0,13 |
+| **3 meses** | **ninguno** | **0,20** | **0,12** | **0,07** | **0,11** | **0,09** | **0,08** |
+| 6 meses | ninguno | 0,15 | 0,07 | 0,03 | 0,09 | 0,07 | 0,05 |
+| 12 meses | ninguno | 0,12 | 0,03 | 0,01 | 0,07 | 0,05 | 0,05 |
+| 24 meses | ninguno | 0,12 | 0,03 | 0,01 | 0,07 | 0,06 | 0,05 |
+
+- **Los dos métodos quedan por debajo de 0,2:** según la regla, el grafo de un trimestre casi no se parece más que al azar al del siguiente. Solo 2 de las 52 parejas de correlación y 1 de las 52 de PCMCI llegan a 0,2.
+- **Aun así no es azar.** De las relaciones de PCMCI se repite el 23 % tres meses después, cuando a ciegas se repetiría cerca del 4 %. En correlación, el 34 % frente al 17 %.
+- **Lo que se repite, se repite igual.** Entre las relaciones que siguen, el signo coincide en el 95 % de los casos con correlación y en todos con PCMCI (medianas).
+- **En correlación, lo que queda a un año son las monedas activas, no las parejas:** el exceso con grados baja a 0,01. **PCMCI conserva un núcleo pequeño** que no baja más: 0,05 a uno y a dos años.
+
+### 2.4. Qué se puede decir y qué no
+
+- **La segunda regla no distingue nada.** El exceso cae 0,09 en correlación y 0,04 en PCMCI, menos de 0,1, así que la regla apunta a ruido. Pero el punto de partida ya es de 0,12 y 0,09: casi no podía caer más. En proporción, la correlación pierde cerca de tres cuartas partes, lo que sí parece un cambio con el tiempo. Con esta regla no se puede concluir.
+- **Dos causas quedan mezcladas:** que las relaciones cambien de verdad, y que cada grafo salga con ruido por usar solo 3 meses. Una relación real pero débil puede pasar el corte de significación un trimestre y no el siguiente. Para separarlas hay que partir cada ventana en dos mitades y ver cuánto se parecen entre sí. Eso queda para la MIAX-097.
+- **No es el grafo que usa el modelo.** El del modelo se estima con 12 meses (D-37), cuatro veces más datos, y debería salir menos ruidoso. Aquí no se ha medido.
+- Las parejas de ventanas se solapan entre sí, así que los 52 valores no son independientes.
+
+### 2.5. Cómo se repite
+
+```bash
+python -m miax.eval stability-similarity
+```
+
+Unos segundos, a partir de los grafos de la sección 1. Tablas en `reports/tables/`: `stability_pairs_3m.csv` (todas las parejas), `stability_series_3m.csv` (la serie temporal) y `stability_decay_3m.csv` (el resumen por separación).
