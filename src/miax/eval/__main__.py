@@ -4,7 +4,8 @@ Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-se
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
 `embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity`,
-`stability-persistence`, `stability-regimes` y `stability-categories`.
+`stability-persistence`, `stability-regimes`, `stability-categories`, `stress-graphs` y
+`stress-contrast`.
 """
 
 from __future__ import annotations
@@ -99,6 +100,7 @@ from miax.eval.scaling_study import (
 from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
+from miax.eval.split_graphs import DEFAULT_JOBS
 from miax.eval.stability_study import (
     calibrate_breaks,
     calibration_passes,
@@ -112,6 +114,12 @@ from miax.eval.stability_study import (
     write_power_table,
     write_regime_tables,
     write_similarity_tables,
+)
+from miax.eval.stress_study import (
+    DEFAULT_N_SPLITS,
+    build_stress_graphs,
+    study_stress,
+    write_stress_tables,
 )
 from miax.features.resample import bar_factor
 from miax.graph.stability import SIDES
@@ -764,6 +772,44 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Series inventadas con --check (por defecto {DEFAULT_N_SERIES}).",
     )
     categories.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    graphs = subparsers.add_parser(
+        "stress-graphs",
+        description="Estima los grafos de estres, calma y repartos al azar (MIAX-096).",
+    )
+    contrast = subparsers.add_parser(
+        "stress-contrast",
+        description="Contrasta el grafo en estres y en calma con los grafos guardados (MIAX-096).",
+    )
+    for stress in (graphs, contrast):
+        stress.add_argument(
+            "--methods",
+            nargs="+",
+            default=list(WINDOW_METHODS),
+            choices=list(WINDOW_METHODS),
+            help="Metodos del grafo (por defecto pcmci y lead_lag).",
+        )
+        stress.add_argument(
+            "--splits",
+            type=int,
+            default=DEFAULT_N_SPLITS,
+            help=f"Repartos al azar por anno (por defecto {DEFAULT_N_SPLITS}).",
+        )
+    graphs.add_argument(
+        "--jobs",
+        type=int,
+        default=DEFAULT_JOBS,
+        help=f"Procesos a la vez (por defecto {DEFAULT_JOBS}).",
+    )
+    graphs.add_argument("--rebuild", action="store_true", help="Reestima los ya guardados.")
+    graphs.add_argument(
+        "--only", choices=["random", "real"], help="Solo los repartos al azar o solo los reales."
+    )
+    contrast.add_argument(
+        "--power", action="store_true", help="Solo la potencia; lee solo los repartos al azar."
+    )
+    contrast.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
@@ -1510,6 +1556,57 @@ def _run_stability_categories(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_stress_graphs(args: argparse.Namespace) -> int:
+    """Subcomando `stress-graphs`: 2 si los argumentos no valen, 1 si falla algun grafo."""
+    if args.jobs < 1 or args.splits < 1:
+        logger.error("Hacen falta --jobs >= 1 y --splits >= 1")
+        return 2
+    try:
+        table = build_stress_graphs(
+            args.methods,
+            n_splits=args.splits,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+            only=args.only,
+        )
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo la estimacion de los grafos de estres: %s", exc)
+        return 1
+    failed = int((table["error"] != "").sum())
+    logger.info(
+        "Grafos: %d de %d, %d reutilizados",
+        len(table) - failed,
+        len(table),
+        int(table["reused"].sum()),
+    )
+    return 1 if failed else 0
+
+
+def _run_stress_contrast(args: argparse.Namespace) -> int:
+    """Subcomando `stress-contrast`: 2 si los argumentos no valen, 1 si faltan grafos o falla."""
+    if args.splits < 2:
+        logger.error("Hace falta --splits >= 2")
+        return 2
+    try:
+        result = study_stress(args.methods, n_splits=args.splits, power_only=args.power)
+        write_stress_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error(
+            "Fallo el contraste de estres: %s. Los grafos se generan con "
+            "`python -m miax.eval stress-graphs`",
+            exc,
+        )
+        return 1
+    if args.power:
+        logger.info("Potencia:\n%s", result.power.to_string(index=False))
+        return 0
+    logger.info("Contraste:\n%s", result.contrast.to_string(index=False))
+    verdicts = result.contrast.loc[result.contrast["kind"] == "principal", "verdict"]
+    if verdicts.nunique() > 1:
+        logger.info("Los metodos discrepan en el veredicto")
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1534,6 +1631,8 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "stability-persistence": _run_stability_persistence,
     "stability-regimes": _run_stability_regimes,
     "stability-categories": _run_stability_categories,
+    "stress-graphs": _run_stress_graphs,
+    "stress-contrast": _run_stress_contrast,
 }
 
 

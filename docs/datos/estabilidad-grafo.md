@@ -338,3 +338,76 @@ python -m miax.eval stability-categories --check      # falsas alarmas y detecci
 ```
 
 Tablas en `reports/tables/`: `stability_categories_3m.csv`, `stability_category_contrast_3m.csv` (con sufijo `_out` y `_within` en las otras dos) y `stability_categories_check_3m.csv`.
+
+## 6. ¿Cambia el grafo en las crisis? (MIAX-096)
+
+**Respuesta corta: no se ve que cambie quién adelanta a quién.** El grafo de las semanas agitadas y el de las semanas tranquilas del mismo año se parecen tanto entre sí como dos grupos de semanas elegidos al azar. Lo que sí sale en las semanas agitadas es **un mayor número de relaciones detectadas**.
+
+### 6.1. Cómo se mide
+
+- **Agitada o tranquila:** en cada año se toman las semanas de tres en tres, seguidas. La de más volatilidad del mercado va al grupo de **estrés**, la de menos al de **calma** y la de en medio no se usa. Así los dos grupos están repartidos por todo el año, y un cambio lento del mercado no se confunde con el efecto de la crisis.
+- **Dos grafos por año**, uno con cada grupo, de 2021 (desde abril) a 2025. Son 13 semanas por grupo en 2021 y 17 en los demás años. 2026 no se lee.
+- **Con qué se compara:** 20 repartos por año en los que, dentro de cada trío, se decide a cara o cruz cuál de las dos semanas va a cada grupo. Si la crisis cambiara el mapa, estrés y calma se parecerían **menos** que las mitades al azar.
+- **Parecido:** el exceso sobre el azar de la §2 (0 es azar, 1 es idéntico), de media en los cinco años.
+
+La clasificación funciona: las semanas de estrés tienen entre 1,5 y 1,9 veces la volatilidad de las de calma, y seis de las siete crisis conocidas del periodo caen en estrés (mayo de 2021, LUNA, Celsius, FTX, agosto de 2024 y octubre de 2025). La de marzo de 2023 (USDC) cae en una semana intermedia y queda fuera.
+
+### 6.2. Regla fijada antes de mirar
+
+Para cada método:
+
+- p de 0,05 o menos: el mapa cambia.
+- p mayor, y la prueba habría detectado al menos el 80 % de las veces un cambio en el 25 % de las monedas: no se ve diferencia.
+- En otro caso: no concluyente.
+
+La capacidad de detección se midió solo con los repartos al azar, antes de estimar los grafos de estrés y calma. Se intercambian los papeles de una parte de las monedas y se mira cuántas veces lo ve la prueba:
+
+| Monedas intercambiadas | PCMCI | Correlación |
+|---|---|---|
+| Ninguna (falsas alarmas) | 6,6 % | 5,8 % |
+| 10 % | 57,6 % | 95,0 % |
+| **25 %** | **98,6 %** | **100 %** |
+
+### 6.3. Resultado
+
+| | PCMCI | Correlación |
+|---|---|---|
+| Parecido entre estrés y calma | 0,100 | 0,211 |
+| Parecido entre mitades al azar | 0,102 | 0,207 |
+| p | 0,41 | 0,67 |
+| **Lectura** | **No se ve diferencia** | **No se ve diferencia** |
+
+Quitando cualquiera de los cinco años, p sigue siendo mayor de 0,2 con los dos métodos. Con el azar más exigente, que respeta cuántas relaciones tiene cada moneda, sale lo mismo (0,37 y 0,71).
+
+### 6.4. Lo que sí se mueve: cuántas relaciones se detectan
+
+| Relaciones, estrés / calma | 2021 | 2022 | 2023 | 2024 | 2025 | Razón total | p |
+|---|---|---|---|---|---|---|---|
+| PCMCI | 30 / 32 | 41 / 25 | 42 / 11 | 43 / 38 | 210 / 62 | 2,2 | 0,007 |
+| Correlación (antes de podar) | 322 / 310 | 583 / 480 | 378 / 328 | 343 / 313 | 864 / 691 | 1,2 | 0,011 |
+
+El límite para estas medidas secundarias es 0,017, porque se miran tres a la vez.
+
+- **Pesa mucho 2025**, el año de la caída de octubre. Sin él, la razón baja a 1,5 con PCMCI (p 0,13) y a 1,1 con correlación (p 0,05), por encima del límite. Es un indicio, no un resultado firme. Este repaso año a año se hizo después de ver los datos.
+- **La fuerza media de las relaciones detectadas no cambia** (p 0,55 y 0,85).
+- **Con PCMCI, las relaciones están más repartidas entre monedas en estrés** (p 0,001). Con tan pocas relaciones en calma, parte puede ser efecto del recuento.
+- **No se sabe si hay más relaciones o si se ven mejor.** Las semanas tranquilas tienen más minutos en los que el precio no se mueve (en 2023, el 10,6 % frente al 8,6 %), y con esos minutos es más difícil detectar nada.
+
+### 6.5. Qué se puede decir y qué no
+
+- **Para la memoria:** «al comparar semanas agitadas y tranquilas de un mismo año no se observa que cambie quién adelanta a quién, con una prueba capaz de detectar un cambio en una cuarta parte de las monedas. En las semanas agitadas se detectan más relaciones, sobre todo en 2025, pero no se puede separar si aparecen o si se ven mejor».
+- **No se ha demostrado que los dos mapas sean iguales.** Un cambio en el 10 % de las monedas se le escaparía a PCMCI cuatro de cada diez veces.
+- **El parecido de partida ya es bajo.** Dos mitades del mismo año, elegidas al azar, solo llegan a 0,10 y 0,21: hay mucho ruido en cada grafo. Cuánto pesa se mide en la MIAX-097.
+- **No habla de una crisis concreta ni de sus horas.** Se juntan 13 o 17 semanas por grupo. Un cambio de unas horas durante FTX quedaría diluido.
+- **«El 25 % de las monedas» no es «el 25 % de las relaciones»:** al intercambiar una moneda se mueven todas las suyas, así que cambia bastante más de una cuarta parte del grafo.
+
+### 6.6. Cómo se repite
+
+```bash
+python -m miax.eval stress-graphs --only random   # 400 grafos al azar
+python -m miax.eval stress-contrast --power       # capacidad de deteccion, sin leer estres ni calma
+python -m miax.eval stress-graphs --only real     # 20 grafos de estres y calma
+python -m miax.eval stress-contrast               # contraste
+```
+
+Los grafos al azar tardan casi 4 horas con 2 procesos. Por defecto se usan 6, que necesitan unos 20 GB de memoria libres. Si se corta, al repetir se reutiliza lo hecho. Tras resincronizar la caché de velas hay que añadir `--rebuild`. Tablas en `reports/tables/`: `stress_weeks.csv` (cada semana y su grupo), `stress_contrast.csv`, `stress_years.csv`, `stress_edges.csv` y `stress_power.csv`.

@@ -39,6 +39,8 @@ convention = "pep257"
 # pytest solo recorre tests/ (unit e integration); nunca toca la red (ver tests/conftest.py).
 minversion = "9.1"
 testpaths = ["tests"]
+# Los procesos hijos de los tests en paralelo tienen que poder importar `tests` (Windows).
+pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
