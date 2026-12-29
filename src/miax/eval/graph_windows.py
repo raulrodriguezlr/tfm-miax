@@ -420,7 +420,7 @@ def _estimate_window(
     return _row(graph, path, reused=False)
 
 
-def _reusable(
+def reusable_window_graph(
     path: Path, end: pd.Timestamp, method: str, window_months: int, universe: pd.DataFrame
 ) -> FoldGraph | None:
     """El grafo guardado si carga y es de la configuracion y ventana pedidas; si no, `None`."""
@@ -452,7 +452,7 @@ def _reusable(
     return graph
 
 
-def _set_aside(path: Path) -> None:
+def set_aside_graph(path: Path) -> None:
     """Renombra a `.stale` el grafo anterior de una ventana que falla, para que no se cargue."""
     stale = path.with_name(f"{path.name}.stale")
     try:
@@ -494,7 +494,9 @@ def build_window_graphs(
         # Por fecha y luego por metodo, para que una corrida cortada deje los dos igual de lejos.
         for method, end in sorted(keys, key=lambda key: key[1]):
             path = _window_path(end, method, directory)
-            graph = None if rebuild else _reusable(path, end, method, window_months, frame)
+            graph = (
+                None if rebuild else reusable_window_graph(path, end, method, window_months, frame)
+            )
             if graph is not None:
                 done[method, end] = _row(graph, path, reused=True)
                 continue
@@ -508,7 +510,7 @@ def build_window_graphs(
             logger.warning("Ventana %s (%s) sin grafo: %s", row["end"], method, row["error"])
             previous = _window_path(end, method, directory)
             if previous.is_file():
-                _set_aside(previous)
+                set_aside_graph(previous)
         rows.append(row)
     table = pd.DataFrame(rows, columns=BUILD_COLUMNS)
     table[_COUNT_COLUMNS] = table[_COUNT_COLUMNS].astype("Int64")
