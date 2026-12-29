@@ -4,7 +4,7 @@ Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-se
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
 `embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity`,
-`stability-persistence` y `stability-regimes`.
+`stability-persistence`, `stability-regimes` y `stability-categories`.
 """
 
 from __future__ import annotations
@@ -22,6 +22,15 @@ from miax.eval.beta_study import (
     compare_schemes,
     fold_windows,
     write_tables,
+)
+from miax.eval.category_study import (
+    DEFAULT_FIRST_START,
+    DEFAULT_N_SERIES,
+    MAX_FALSE_PCT,
+    study_categories,
+    study_coverage,
+    write_category_tables,
+    write_coverage_table,
 )
 from miax.eval.coin_influence import (
     study_coin_influence,
@@ -105,6 +114,7 @@ from miax.eval.stability_study import (
     write_similarity_tables,
 )
 from miax.features.resample import bar_factor
+from miax.graph.stability import SIDES
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
 
@@ -712,6 +722,48 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     regimes.add_argument("--jobs", type=int, default=1, help="Escenarios a la vez (por defecto 1).")
     regimes.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    categories = subparsers.add_parser(
+        "stability-categories",
+        description="Estabilidad de los grafos por ventana segun la categoria (MIAX-095).",
+    )
+    categories.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    categories.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    categories.add_argument(
+        "--first-start",
+        default=DEFAULT_FIRST_START,
+        help=f"Inicio del tramo que decide, YYYY-MM-DD (por defecto {DEFAULT_FIRST_START}).",
+    )
+    categories.add_argument(
+        "--side",
+        default="in",
+        choices=list(SIDES),
+        help="Aristas de cada moneda: in las que recibe (por defecto), out o within.",
+    )
+    categories.add_argument(
+        "--check",
+        action="store_true",
+        help="Solo la cobertura del intervalo con datos inventados; sale con 1 si no la cumple.",
+    )
+    categories.add_argument(
+        "--series",
+        type=int,
+        default=DEFAULT_N_SERIES,
+        help=f"Series inventadas con --check (por defecto {DEFAULT_N_SERIES}).",
+    )
+    categories.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
@@ -1408,6 +1460,56 @@ def _run_stability_regimes(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_stability_categories(args: argparse.Namespace) -> int:
+    """Subcomando `stability-categories`: 2 argumentos, 1 si falla algo o la cobertura no pasa."""
+    if args.window_months < 1 or args.series < 1:
+        logger.error("Hacen falta --window-months >= 1 y --series >= 1")
+        return 2
+    try:
+        first_start = pd.Timestamp(args.first_start, tz="UTC")
+    except ValueError as exc:
+        logger.error("--first-start no valido: %s", exc)
+        return 2
+    if pd.isna(first_start):
+        logger.error("--first-start no valido: %r", args.first_start)
+        return 2
+    options = {
+        "window_months": args.window_months,
+        "first_start": first_start,
+        "side": args.side,
+    }
+    try:
+        if args.check:
+            table = study_coverage(args.methods, n_series=args.series, **options)
+            write_coverage_table(table, window_months=args.window_months, out_dir=args.out_dir)
+            logger.info("Cobertura del intervalo:\n%s", table.to_string(index=False))
+            few = table[table["few"]]
+            for method in dict.fromkeys(few["method"]):
+                logger.error("%s: categoria con muy pocos datos, cobertura sin comprobar", method)
+            failed = table[table["passed"].map(lambda value: value is False)]
+            for row in failed.itertuples():
+                logger.error(
+                    "Los falsos de %s (%s, choque %.1f) pasan del %.0f %%: no se usa",
+                    row.measure,
+                    row.method,
+                    row.shock,
+                    MAX_FALSE_PCT,
+                )
+            return 1 if len(failed) or len(few) else 0
+        result = study_categories(args.methods, **options)
+        write_category_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError, ConfigError) as exc:
+        logger.error(
+            "Fallo la estabilidad por categoria: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    logger.info("Contraste entre categorias:\n%s", result.contrast.to_string(index=False))
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1431,6 +1533,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "stability-similarity": _run_stability_similarity,
     "stability-persistence": _run_stability_persistence,
     "stability-regimes": _run_stability_regimes,
+    "stability-categories": _run_stability_categories,
 }
 
 

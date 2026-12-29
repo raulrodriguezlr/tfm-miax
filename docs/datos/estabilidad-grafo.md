@@ -268,3 +268,73 @@ python -m miax.eval stability-regimes --power --jobs 6      # rupturas plantadas
 ```
 
 Tablas en `reports/tables/`: `stability_breaks_{1,3}m.csv` (rupturas, vacías), `stability_contrast_{1,3}m.csv` (el contraste de cada fecha), `stability_breaks_calibration.csv` y `stability_breaks_power.csv`.
+
+## 5. ¿Son las L1 más estables que las memecoins? (MIAX-095)
+
+**Respuesta corta: no. Desde abril de 2024 son menos estables.** Las relaciones que reciben las memecoins se repiten más de un trimestre al siguiente que las que reciben las L1 (las monedas de cadenas propias: Bitcoin, Ethereum, Solana...). Con PCMCI la diferencia es clara. Con correlación es menor y depende de cómo se mida.
+
+### 5.1. Cómo se mide
+
+- **Qué se compara:** para cada moneda, quién la adelanta en una ventana de 3 meses y quién la adelanta en la siguiente, sin datos compartidos. Son las relaciones que **recibe**, que es lo que usaría la GNN.
+- **Exceso:** parecido entre las dos listas por encima del azar (0 es azar, 1 es idéntico), igual que en la §2.
+- **Periodo:** de abril de 2024 a diciembre de 2025, 16 pares de ventanas. Antes había entre 1 y 3 memecoins por trimestre, muy pocas para comparar. Entran 12 L1 y 13 memecoins distintas.
+- **Margen de error, dos versiones:** una cambia al azar qué monedas entran. La otra cambia además qué fechas entran, porque un mismo suceso puede mover a la vez a todas las memecoins. **Solo se dice que hay diferencia si sale con las dos.**
+
+Todo esto se fijó antes de mirar los datos reales, también la segunda versión del margen, que se añadió tras la auditoría.
+
+### 5.2. Resultado
+
+| | L1 | Memecoins | Diferencia | Margen exigente (95 %) |
+|---|---|---|---|---|
+| Correlación: exceso | 0,065 | 0,137 | −0,072 | −0,136 a −0,008 |
+| PCMCI: exceso | −0,002 | 0,132 | −0,134 | −0,215 a −0,052 |
+| Correlación: relaciones que se repiten | 27 % | 39 % | | |
+| PCMCI: relaciones que se repiten | 3 % | 37 % | | |
+
+- **Con PCMCI, lo que reciben las L1 se repite igual que por azar.** Además reciben poco: 0,6 relaciones por moneda y ventana, frente a 2 de las memecoins.
+- La diferencia tiene el mismo signo en los 16 pares de ventanas, en las dos mitades del periodo y quitando cualquier moneda, con los dos métodos.
+
+### 5.3. Hasta dónde aguanta
+
+| Otra forma de mirarlo | Correlación | PCMCI |
+|---|---|---|
+| Descontando que quien tiene pocas relaciones puede repetir menos | Indicio, no concluyente | Menos estables las L1 |
+| Relaciones que **salen** de la moneda | No se ve diferencia | Menos estables las L1 |
+| Solo relaciones dentro de su propio grupo | No se ve diferencia | Menos estables las L1 (indicio débil: pocas relaciones) |
+| Desde 2021 (pocas memecoins antes de 2024) | No se ve diferencia | Menos estables las L1 |
+
+En ningún caso salen más estables las L1. En correlación, la respuesta depende de cómo se mida, y así hay que contarlo.
+
+### 5.4. Las demás categorías
+
+Solo descriptivo: la pregunta era L1 frente a memecoins, y mirar muchas categorías da diferencias por casualidad. Exceso en el mismo periodo:
+
+| Categoría | Monedas | Correlación | PCMCI |
+|---|---|---|---|
+| Memecoins | 13 | 0,137 | 0,132 |
+| L2 | 5 | 0,132 | 0,044 |
+| IA | 5 | 0,103 | 0,065 |
+| DeFi | 12 | 0,073 | 0,122 |
+| Infraestructura | 4 | 0,073 | 0,033 |
+| L1 | 12 | 0,065 | −0,002 |
+
+Exchange y juegos quedan fuera porque solo tienen una moneda cada una en este periodo.
+
+### 5.5. Qué se puede decir y qué no
+
+- **Para la memoria:** «no hay ninguna señal de que las relaciones que reciben las L1 sean más estables que las de las memecoins. Desde 2024 ocurre lo contrario, de forma clara con PCMCI y más débil con correlación».
+- **No se sabe la causa.** Las L1 se negocian más, y puede que absorban la información tan rápido que quede poco que medir a 1 o 5 minutos. También puede influir quitar el factor de mercado, en el que pesan. Este estudio no separa la categoría de la liquidez.
+- **Son 16 pares de ventanas solapados**, menos de dos años de datos: equivalen a unos 5 o 6 pares independientes.
+- **PCMCI tenía poca capacidad de ver diferencias:** en las pruebas con datos inventados, que medían si las L1 eran más estables, detectaba como mucho el 5,6 %. La diferencia real va al revés y es mayor, por eso se ve. Con tan pocas relaciones, su tamaño exacto es poco fiable.
+- **Falsas alarmas medidas con datos inventados:** hasta el 5,8 % con sucesos comunes de tamaño medio y el 9,6 % con sucesos grandes.
+
+### 5.6. Cómo se repite
+
+```bash
+python -m miax.eval stability-categories              # relaciones que recibe cada moneda
+python -m miax.eval stability-categories --side out   # las que salen de ella
+python -m miax.eval stability-categories --side within
+python -m miax.eval stability-categories --check      # falsas alarmas y deteccion
+```
+
+Tablas en `reports/tables/`: `stability_categories_3m.csv`, `stability_category_contrast_3m.csv` (con sufijo `_out` y `_within` en las otras dos) y `stability_categories_check_3m.csv`.

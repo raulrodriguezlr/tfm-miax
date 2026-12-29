@@ -13,7 +13,7 @@
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.5` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.6` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -118,6 +118,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-91 | **El grafo de 3 meses es poco estable (MIAX-092):** entre ventanas contiguas sin datos en común, el exceso de Jaccard sobre el azar es de 0,12 (correlación) y 0,09 (PCMCI), por debajo del límite de 0,2 fijado antes de mirar. La memoria no puede dar por hecho que las relaciones de un trimestre valen para el siguiente. No cambia ningún parámetro del modelo. | Se repite más de lo que daría el azar (PCMCI: 23 % de las relaciones frente a un 4 %; correlación: 34 % frente a un 17 %) y con el mismo signo, pero lejos de ser estable. Sin separar el cambio real del ruido de estimación (queda para MIAX-097), y medido con grafos de 3 meses, no con los de 12 que usa el modelo. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-092 |
 | D-92 | **La relación típica dura una ventana, con un núcleo pequeño que persiste (MIAX-093):** la memoria debe decir que la mayoría de las relaciones estimadas con 3 meses no se repite al trimestre siguiente, y que una minoría con sentido económico se mantiene años. No cambia ningún parámetro del modelo. | Regla fijada antes de mirar: típica de una ventana si menos de la mitad de las nuevas pasa a la siguiente. Pasan el 17 % (PCMCI) y el 32 % (correlación). En PCMCI la retención se queda plana (23 % a 3 meses, 18 % a 2 años, frente a un 7 u 8 % por azar con grados), lo que indica mezcla de relaciones pasajeras y constantes, no desgaste. Durar una ventana no prueba que sea falsa: una relación débil entra y sale del corte de significación. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-093 |
 | D-93 | **No se pueden fechar cambios de régimen con los grafos de 1 y 3 meses (MIAX-094):** no se marca ninguna ruptura, y tampoco se afirma que no las hubiera. No cambia nada del modelo. | Ningún corte supera el umbral, calibrado con un máximo de 4,6 % de falsas alarmas. Pero con rupturas plantadas en los grafos reales se detecta como mucho el 1,5 % (correlación) y el 11 % (PCMCI): la variación normal del grafo tapa incluso un cambio total. Otro método iría en ticket propio, con la condición de que detecte rupturas plantadas en datos reales. Detalle en `docs/datos/estabilidad-grafo.md` §4. | MIAX-094 |
+| D-94 | **Las relaciones que reciben las L1 no son más estables que las de las memecoins (MIAX-095):** desde abril de 2024 son menos estables, claro con PCMCI y más débil con correlación. No cambia nada del modelo. | Exceso de parecido sobre el azar entre trimestres: 0,065 frente a 0,137 en correlación y -0,002 frente a 0,132 en PCMCI. Regla fijada antes de mirar: la diferencia debe salir con dos márgenes de error, uno por monedas y otro por monedas y fechas. No se separa la categoría de la liquidez. Detalle en `docs/datos/estabilidad-grafo.md` §5. | MIAX-095 |
 
 ---
 
@@ -155,6 +156,15 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-29 · Raúl · MIAX-095
+- **Hecho:** `python -m miax.eval stability-categories` compara la estabilidad de las relaciones por categoría de moneda. Código en `src/miax/eval/category_study.py` y `coin_overlap` en `src/miax/graph/stability.py`. Tablas `reports/tables/stability_categories*_3m*.csv` y `stability_category_contrast_3m*.csv`. Documento: `docs/datos/estabilidad-grafo.md` §5.
+- **Resultado: D-94.** Las L1 **no** son más estables que las memecoins. Desde abril de 2024 son menos estables: de las relaciones que reciben se repiten al trimestre siguiente el 3 % (PCMCI) y el 27 % (correlación), frente al 37 % y el 39 % de las memecoins.
+- **Matiz:** con PCMCI sale con la medida principal en las relaciones que reciben, en las que salen y en las de dentro del grupo (en estas últimas hay muy pocas). Con correlación depende de cómo se mida: es firme en la medida principal, solo indicio al descontar que quien tiene pocas relaciones puede repetir menos, y no se ve en las relaciones que salen ni desde 2021.
+- **No se sabe la causa:** no se separa la categoría de la liquidez ni del peso de las L1 en el factor.
+- **Decisión tomada antes de mirar los datos reales:** el margen de error tiene en cuenta que un suceso puede mover a la vez a todas las monedas de un grupo. Sin eso, las falsas alarmas en correlación subían hasta el 27 %.
+- **Comprobado aparte:** medidas y márgenes rehechos con otro código. Mismo signo en los 16 pares de ventanas y quitando cualquier moneda.
+- **Integrado sin PR**, por decisión de Raúl.
 
 ### 2026-12-29 · Raúl · MIAX-094
 - **Hecho:** `python -m miax.eval stability-regimes` busca fechas en las que el grafo cambia de golpe. Con `--calibrate` mide las falsas alarmas y con `--power` planta rupturas en los grafos reales para saber si las vería. Funciones puras en `src/miax/graph/regimes.py`. Tablas `reports/tables/stability_{breaks,contrast}_{1,3}m.csv`, `stability_breaks_calibration.csv` y `stability_breaks_power.csv`. Documento: `docs/datos/estabilidad-grafo.md` §4.
