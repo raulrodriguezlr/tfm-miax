@@ -13,7 +13,7 @@
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.1` (MIAX-236 `.1`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.2` (MIAX-236 `.1`, MIAX-091 `.2`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -114,6 +114,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-87 | **Nodos del grafo causal (MIAX-087):** el grafo de cada fold lleva todas las monedas de `fold.kept`, en su orden, las mismas que `load_fold_dataset`. Las que PCMCI descarta por falta de datos (0 a 2 por fold) quedan como nodos sin aristas y constan en `params["dropped"]`. Se estima con los 12 meses de train completos, validación incluida. | Si el grafo llevara menos monedas que los datos, las posiciones no casarían y el modelo cruzaría una moneda con otra sin avisar. Quitar la validación del grafo lo dejaría en 10 meses y distinto del factor, que también usa los 12 (D-80); a cambio la validación sale algo optimista. Detalle en `docs/datos/contrato-b-c.md`, §10. | MIAX-087 |
 | D-88 | **No hay embargo, basta la purga (MIAX-133, completa D-81):** entre el entrenamiento y la prueba queda 1 hora, sin hueco mayor. | El entrenamiento siempre es anterior a la prueba, así que el embargo clásico no tiene nada que quitar. Con la regla fijada antes de mirar y solo con 2022: la autocorrelación de la respuesta pasada la purga llega como mucho a 0,027 (límite 0,05), y dejar 7 días cambia el IC de la primera semana en 0,004 como mucho a favor de la cercanía (límite 0,01). El tamaño de los movimientos sí cruza el corte (0,04–0,05 a 14 días), pero es pasado conocido. La prueba solo detecta efectos grandes: conviene repetirla con la LSTM (108). Detalle en `docs/datos/dataset-modelos.md`, §7. | MIAX-133 |
 | D-89 | **El escalado por volatilidad sigue en 60 minutos (MIAX-236, confirma D-49):** no se cambia la ventana ni se añade una EWMA. El caso sintético violento de `test_lead_lag_recovery.py` queda como límite aceptado (`xfail` estricto, sin tocar generador ni cota). `vol_window=15` con `vol_min_periods=8` queda probado como alternativa si un placebo futuro sale fuera de límite. | Regla fijada antes de mirar los datos reales, con los cuatro trimestres de 2022: placebo máximo con 60 minutos 4,9 % (límite 10 %); la ventana de 15 lo mejora como mucho en 0,7 puntos (límite 3); Jaccard mediano entre los dos grafos 0,83 (límite 0,5) y mismo signo en el 99 % (límite 90 %). En las semanas de LUNA y FTX el placebo es del 4,0 % y el 4,4 %. En sintético, la ventana de 60 da un 31 % de paneles con relaciones falsas, la de 15 un 9 % y la volatilidad verdadera un 8,5 %. Detalle en `docs/datos/escalado-volatilidad.md`. | MIAX-236 |
+| D-90 | **Grafos por ventana para medir la estabilidad (MIAX-091):** ventanas de 3 meses naturales con paso de 1 mes, que acaban entre 2021-07-01 y 2026-01-01, con PCMCI (5 min, sin poda) y correlación (1 min, poda de D-58). Monedas de la lista del trimestre en que acaba la ventana; factor media ajustado con la propia ventana. Las comparaciones principales se hacen entre ventanas separadas 3 meses, que no comparten datos. | 3 meses es el tamaño con el que se calibró la poda y encaja con los trimestres de prueba (D-37). Con 1 mes, PCMCI se queda en 12 relaciones de mediana y un mes sale vacío; esa serie se usa solo con correlación, para fechar rupturas. Dos ventanas con meses en común se parecen aunque nada sea estable. Detalle en `docs/datos/estabilidad-grafo.md`. | MIAX-091 |
 
 ---
 
@@ -151,6 +152,18 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-29 · Raúl · MIAX-091
+- **Hecho:** `python -m miax.eval graph-windows` (`src/miax/eval/graph_windows.py`) estima un grafo por ventana deslizante, con PCMCI a 5 minutos y con correlación a 1 minuto. `load_window_graphs(método)` los devuelve ordenados. Tabla en `reports/tables/graph_windows_{3m,1m}.csv` y documento en `docs/datos/estabilidad-grafo.md`.
+- **Decisión: D-90.** Ventanas de 3 meses naturales con paso de 1 mes.
+- **Parte del PR #98 de Piettro** (cerrado sin mergear). Se aprovechan sus validaciones, que una ventana fallida nunca dé un grafo vacío, la carpeta aparte y la carga ordenada. Cambia lo que quedó atrás: contrato con método e intervalo, monedas de precio a saltos fuera del factor (D-86), PCMCI, y meses naturales en vez de 90 y 30 días.
+- **Humo real:** 55 ventanas de 3 meses y 57 de 1 mes con los dos métodos (224 grafos), sin ningún fallo, algo más de media hora con 6 procesos. Relaciones por grafo de 3 meses (mediana): 255 en correlación y 46 en PCMCI.
+- **Aviso:** con ventanas de 1 mes PCMCI casi no encuentra relaciones (mediana 12, un mes con cero). Esa serie solo vale para correlación.
+- **Aviso:** los retornos se leen sin guardar panel. Comprobado en tres trimestres que son idénticos a los del panel y que quedan las mismas monedas.
+- **Para Alonso (137):** no se toca `fold_graph.py`. Cuando entre `correlation_fold_graph`, `lead_lag_window_graph` se puede apoyar en ella.
+- **Refactor:** `_warn_missing_history` de `beta_study` pasa a ser pública (`warn_missing_history`), sin cambiar lo que hace.
+- **Si se resincroniza la caché de velas, hay que repetir con `--rebuild`.** Los grafos por ventana no se commitean: cada uno genera los suyos.
+- **Integrado sin PR**, por decisión de Raúl.
 
 ### 2026-12-28 · Raúl · MIAX-236
 - **Hecho:** `python -m miax.eval scaling-study` (`src/miax/eval/scaling_study.py`) compara las ventanas de escalado de 60, 30 y 15 minutos en los cuatro trimestres de 2022: placebo, grafo y las semanas de LUNA y FTX. Escribe `reports/tables/scaling_{folds,events,decision}.csv`. Documento en `docs/datos/escalado-volatilidad.md`.

@@ -589,6 +589,7 @@ def test_registry_has_all_subcommands() -> None:
         "coin-influence",
         "embargo-study",
         "scaling-study",
+        "graph-windows",
     }
 
 

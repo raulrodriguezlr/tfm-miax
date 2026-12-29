@@ -433,7 +433,7 @@ def drop_symbols(fold: FoldData, symbols: Iterable[str]) -> FoldData:
     )
 
 
-def _warn_missing_history(
+def warn_missing_history(
     label: str,
     universe: pd.DataFrame,
     symbols: Sequence[str],
@@ -511,7 +511,7 @@ def load_fold_with_panel(
     train_valid = panel.valid[in_train].mean()
     kept = [s for s in symbols if train_valid[s] >= min_train_valid_share]
     logger.info("Fold %s: %d monedas con datos suficientes en train", label, len(kept))
-    _warn_missing_history(label, universe, symbols, kept, train_start, base_dir=base_dir)
+    warn_missing_history(label, universe, symbols, kept, train_start, base_dir=base_dir)
     returns = panel.features["return"][kept]
     excluded: tuple[str, ...] = ()
     if max_tick_bps is not None:
