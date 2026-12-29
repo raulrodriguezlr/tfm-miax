@@ -590,6 +590,7 @@ def test_registry_has_all_subcommands() -> None:
         "embargo-study",
         "scaling-study",
         "graph-windows",
+        "stability-similarity",
     }
 
 
