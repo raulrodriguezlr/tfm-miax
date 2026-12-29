@@ -157,6 +157,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 
 ---
 
+### 2026-12-29 · Piettro · Guía para la tutoría (sin ticket)
+- **Hecho:** `docs/project/preguntas-tutor.md` desarrolla las seis preguntas del apartado «Para hablar con el tutor» del póster: qué se pregunta, qué hay decidido y medido (con su `D-xx`), opciones y qué se propone llevar. Solo documentación; no cambia código ni decisiones.
+- **Decisión:** ninguna `D-??`. Dos puntos son propuesta mía y no están decididos: medir el parecido entre el grafo de train de 12 meses y el del test antes de entrenar, y reportar la dispersión entre los 12 trimestres.
+- **Ojo:** las cifras salen de ESTADO y de `docs/datos/`; si cambian allí, hay que actualizar la guía. Al ser una rama sin ticket, el commit y el PR no llevan prefijo `MIAX-XXX`.
+- **Pendiente:** que el tutor confirme D-78 y lo que marca la guía como «conviene validarlo con el tutor».
+
 ### 2026-12-29 · Raúl · MIAX-095
 - **Hecho:** `python -m miax.eval stability-categories` compara la estabilidad de las relaciones por categoría de moneda. Código en `src/miax/eval/category_study.py` y `coin_overlap` en `src/miax/graph/stability.py`. Tablas `reports/tables/stability_categories*_3m*.csv` y `stability_category_contrast_3m*.csv`. Documento: `docs/datos/estabilidad-grafo.md` §5.
 - **Resultado: D-94.** Las L1 **no** son más estables que las memecoins. Desde abril de 2024 son menos estables: de las relaciones que reciben se repiten al trimestre siguiente el 3 % (PCMCI) y el 27 % (correlación), frente al 37 % y el 39 % de las memecoins.

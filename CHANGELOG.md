@@ -15,6 +15,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Documentación
+- Guía para la tutoría (`docs/project/preguntas-tutor.md`): desarrolla las seis preguntas del póster, con lo que hay decidido y medido, las opciones y lo que se propone llevar.
+
 ### Añadido · Épica 6 (estabilidad del grafo)
 - Un grafo de relaciones por cada tramo de 3 meses, avanzando de mes en mes desde 2021 (`python -m miax.eval graph-windows`), con correlación y con PCMCI. Es la base para medir si las relaciones entre monedas duran o cambian (MIAX-091)
 - Medida de cuánto se parecen los grafos de dos épocas distintas, comparada con lo que saldría al azar (`python -m miax.eval stability-similarity`): el grafo de un trimestre se parece poco al del siguiente, aunque más que por casualidad (MIAX-092)
