@@ -3,7 +3,7 @@
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
-`embargo-study` y `scaling-study`.
+`embargo-study`, `scaling-study` y `graph-windows`.
 """
 
 from __future__ import annotations
@@ -41,6 +41,16 @@ from miax.eval.factor_sensitivity import (
     SENSITIVITY_MAKERS,
     study_factor_sensitivity,
     write_factor_sensitivity_tables,
+)
+from miax.eval.graph_windows import (
+    DEFAULT_STEP_MONTHS,
+    DEFAULT_WINDOW_MONTHS,
+    FIRST_END,
+    LAST_END,
+    WINDOW_METHODS,
+    build_window_graphs,
+    window_ends,
+    write_window_table,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.indirect_edges import study_indirect_edges, write_indirect_edges_tables
@@ -565,6 +575,50 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     scaling.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles.")
+    windows = subparsers.add_parser(
+        "graph-windows",
+        description="Un grafo de lead-lag por ventana deslizante de meses naturales (MIAX-091).",
+    )
+    windows.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    windows.add_argument(
+        "--first-end",
+        default=FIRST_END,
+        help=f"Primer fin de ventana, primer dia de mes YYYY-MM-DD (por defecto {FIRST_END}).",
+    )
+    windows.add_argument(
+        "--last-end", default=LAST_END, help=f"Ultimo fin de ventana (por defecto {LAST_END})."
+    )
+    windows.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    windows.add_argument(
+        "--step-months",
+        type=int,
+        default=DEFAULT_STEP_MONTHS,
+        help=f"Paso entre ventanas en meses (por defecto {DEFAULT_STEP_MONTHS}).",
+    )
+    windows.add_argument(
+        "--jobs", type=int, default=1, help="Ventanas a la vez, una por proceso (por defecto 1)."
+    )
+    windows.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Recalcula los grafos ya guardados; usarlo tras resincronizar la cache.",
+    )
+    windows.add_argument(
+        "--out-dir",
+        default=TABLES_DIR,
+        help="Carpeta de las tablas (por defecto reports/tables); la tabla se sobrescribe entera.",
+    )
     return parser
 
 
@@ -1141,6 +1195,39 @@ def _run_scaling_study(args: argparse.Namespace) -> int:
     return 1 if len(failed) or len(broken) else 0
 
 
+def _run_graph_windows(args: argparse.Namespace) -> int:
+    """Subcomando `graph-windows`: 2 si los argumentos no valen, 1 si falla alguna ventana."""
+    if args.jobs < 1 or args.window_months < 1:
+        logger.error("Hacen falta --jobs >= 1 y --window-months >= 1")
+        return 2
+    try:
+        ends = window_ends(args.first_end, args.last_end, step_months=args.step_months)
+    except ValueError as exc:
+        logger.error("Argumentos no validos: %s", exc)
+        return 2
+    try:
+        table = build_window_graphs(
+            ends,
+            methods=args.methods,
+            window_months=args.window_months,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+        )
+        write_window_table(table, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo la secuencia de grafos por ventana: %s", exc)
+        return 1
+    failed = table.loc[table["error"] != "", ["method", "end"]]
+    logger.info("Grafos por ventana: %d de %d", len(table) - len(failed), len(table))
+    if len(failed):
+        logger.error(
+            "Ventanas sin grafo: %s",
+            ", ".join(f"{m} {e}" for m, e in failed.itertuples(index=False)),
+        )
+        return 1
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1160,6 +1247,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "coin-influence": _run_coin_influence,
     "embargo-study": _run_embargo_study,
     "scaling-study": _run_scaling_study,
+    "graph-windows": _run_graph_windows,
 }
 
 
