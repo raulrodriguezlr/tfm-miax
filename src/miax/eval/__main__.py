@@ -3,7 +3,7 @@
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
-`embargo-study`, `scaling-study` y `graph-windows`.
+`embargo-study`, `scaling-study`, `graph-windows` y `stability-similarity`.
 """
 
 from __future__ import annotations
@@ -89,6 +89,7 @@ from miax.eval.scaling_study import (
 from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
+from miax.eval.stability_study import study_similarity, write_similarity_tables
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -97,6 +98,8 @@ logger = get_logger(__name__)
 
 DEFAULT_WINDOWS = (30, 90)
 DEFAULT_HORIZONS = ("1m", "5m", "15m")
+# Separaciones en meses que se enseñan en el log de `stability-similarity`.
+STABILITY_LOG_GAPS = (1, 3, 6, 12, 24)
 
 
 def _max_in_degree(text: str) -> int | None:
@@ -618,6 +621,26 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir",
         default=TABLES_DIR,
         help="Carpeta de las tablas (por defecto reports/tables); la tabla se sobrescribe entera.",
+    )
+    stability = subparsers.add_parser(
+        "stability-similarity",
+        description="Parecido entre los grafos por ventana ya guardados (MIAX-092).",
+    )
+    stability.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    stability.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    stability.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
 
@@ -1228,6 +1251,27 @@ def _run_graph_windows(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_stability_similarity(args: argparse.Namespace) -> int:
+    """Subcomando `stability-similarity`: 2 argumentos, 1 si faltan grafos o falla algo."""
+    if args.window_months < 1:
+        logger.error("Hace falta --window-months >= 1")
+        return 2
+    try:
+        result = study_similarity(args.methods, window_months=args.window_months)
+        write_similarity_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo el parecido entre grafos: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    shown = result.decay[result.decay["gap_months"].isin(STABILITY_LOG_GAPS)]
+    logger.info("Parecido por separacion en meses:\n%s", shown.to_string(index=False))
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1248,6 +1292,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "embargo-study": _run_embargo_study,
     "scaling-study": _run_scaling_study,
     "graph-windows": _run_graph_windows,
+    "stability-similarity": _run_stability_similarity,
 }
 
 
