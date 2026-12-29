@@ -3,7 +3,8 @@
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
-`embargo-study`, `scaling-study`, `graph-windows` y `stability-similarity`.
+`embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity` y
+`stability-persistence`.
 """
 
 from __future__ import annotations
@@ -89,7 +90,12 @@ from miax.eval.scaling_study import (
 from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
-from miax.eval.stability_study import study_similarity, write_similarity_tables
+from miax.eval.stability_study import (
+    study_persistence,
+    study_similarity,
+    write_persistence_tables,
+    write_similarity_tables,
+)
 from miax.features.resample import bar_factor
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
@@ -640,6 +646,26 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
     )
     stability.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    persistence = subparsers.add_parser(
+        "stability-persistence",
+        description="Cuanto duran las aristas de los grafos por ventana ya guardados (MIAX-093).",
+    )
+    persistence.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    persistence.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    persistence.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
@@ -1272,6 +1298,33 @@ def _run_stability_similarity(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_stability_persistence(args: argparse.Namespace) -> int:
+    """Subcomando `stability-persistence`: 2 argumentos, 1 si faltan grafos o falla algo."""
+    if args.window_months < 1:
+        logger.error("Hace falta --window-months >= 1")
+        return 2
+    try:
+        result = study_persistence(args.methods, window_months=args.window_months)
+        write_persistence_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo la persistencia de aristas: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    logger.info(
+        "Retencion a un paso (las cadenas no son independientes):\n%s",
+        result.retention[result.retention["step"] == 1].to_string(index=False),
+    )
+    logger.info(
+        "Supervivencia a una ventana:\n%s",
+        result.survival[result.survival["length"] == 1].to_string(index=False),
+    )
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1293,6 +1346,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "scaling-study": _run_scaling_study,
     "graph-windows": _run_graph_windows,
     "stability-similarity": _run_stability_similarity,
+    "stability-persistence": _run_stability_persistence,
 }
 
 

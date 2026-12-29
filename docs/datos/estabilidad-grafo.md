@@ -121,3 +121,80 @@ python -m miax.eval stability-similarity
 ```
 
 Unos segundos, a partir de los grafos de la sección 1. Tablas en `reports/tables/`: `stability_pairs_3m.csv` (todas las parejas), `stability_series_3m.csv` (la serie temporal) y `stability_decay_3m.csv` (el resumen por separación).
+
+## 3. ¿Cuánto dura una relación? (MIAX-093)
+
+**Respuesta corta: la relación típica dura una sola ventana.** De las que aparecen nuevas, el 83 % con PCMCI y el 68 % con correlación ya no están en la ventana siguiente. Debajo de ese vaivén hay **un núcleo pequeño de relaciones que aparece casi siempre**.
+
+### 3.1. Cómo se mide
+
+Con ventanas que avanzan de mes en mes, una relación «duraría» 3 meses aunque fuera casualidad. Por eso se usan **cadenas de ventanas contiguas que no comparten datos**: enero a marzo, abril a junio, y así. Salen tres cadenas, según el mes en que empiecen. Se juntan, pero no son independientes entre sí.
+
+- **Racha:** número de ventanas seguidas en que está una relación. Una racha de 2 son 6 meses de datos.
+- **Retención:** de las relaciones de una ventana, qué parte está también unas ventanas después.
+- **Curva de duración (Kaplan-Meier):** probabilidad de que una relación nueva dure más de 1, 2, 3 ventanas. Tiene en cuenta las que no se han visto acabar, porque se terminan los datos o porque una moneda sale de la lista: solo cuentan mientras se las puede observar.
+- **Azar:** la densidad del grafo, es decir, la probabilidad de que una pareja cualquiera tenga relación. **Azar con grados** respeta además cuántas relaciones tiene cada moneda.
+
+**Regla fijada antes de mirar (la pide el ticket):** si más de la mitad de las relaciones nuevas dura una sola ventana, la relación típica dura una ventana y se escribe así.
+
+### 3.2. Resultado
+
+Probabilidad de que una relación nueva dure **más de** ese número de ventanas:
+
+| Ventanas (meses) | Correlación | Por azar | PCMCI | Por azar |
+|---|---|---|---|---|
+| **1 (3 meses)** | **32 %** | 17 % | **17 %** | 5 % |
+| 2 (6 meses) | 14 % | 3 % | 7 % | 0,2 % |
+| 3 (9 meses) | 6 % | 0,5 % | 3 % | 0,01 % |
+
+De todas las relaciones de una ventana, cuántas están también más tarde:
+
+| Tiempo después | Correlación | Azar con grados | PCMCI | Azar con grados |
+|---|---|---|---|---|
+| 3 meses | 34 % | 27 % | 23 % | 8 % |
+| 6 meses | 28 % | 24 % | 20 % | 8 % |
+| 12 meses | 23 % | 22 % | 17 % | 7 % |
+| 24 meses | 21 % | 19 % | 18 % | 7 % |
+
+- **La regla se cumple con los dos métodos:** la relación típica dura una ventana.
+- **PCMCI pierde casi todo en el primer salto y luego se queda quieto.** Del 23 % a los 3 meses pasa al 18 % a los 2 años. Eso no es un desgaste lento: es una mezcla de muchas relaciones que aparecen una vez y unas pocas que están siempre.
+- **La correlación, en cambio, se va desgastando** hasta quedar pegada a su azar con grados a partir del año. Conserva qué monedas son activas, no qué parejas.
+- El cambio de signo es raro: le pasa al 1 % de las rachas.
+
+### 3.3. El núcleo que persiste
+
+Entre las parejas observables en 12 ventanas o más, las que aparecen en al menos la mitad:
+
+| | Parejas posibles | Presentes en la mitad o más | Las que habría por azar |
+|---|---|---|---|
+| Correlación | 2.506 | 126 | unas 6 |
+| PCMCI | 2.438 | 22 | 0 |
+
+Las más constantes con PCMCI (la primera adelanta a la segunda, siempre con signo positivo):
+
+| Pareja | Ventanas en que aparece | Qué las une |
+|---|---|---|
+| BNB → CAKE | 30 de 30 | PancakeSwap funciona sobre la cadena de BNB |
+| SOL → JUP | 12 de 12 | Jupiter funciona sobre Solana |
+| DOGE → SHIB | 39 de 48 | Memecoins |
+| TLM → ALICE | 9 de 12 | Juegos |
+| ARB → OP | 19 de 27 | Redes de segunda capa de Ethereum |
+| CAKE → BNB | 21 de 30 | La vuelta de la primera |
+
+Las parejas constantes tienen sentido económico: la cadena y una aplicación suya, o dos monedas del mismo tipo. El método no conoce esas categorías, así que es una señal a favor de que ese núcleo es real. «Qué las une» es una lectura posterior, no parte de la medida.
+
+### 3.4. Qué se puede decir y qué no
+
+- **Para la memoria:** «la mayoría de las relaciones estimadas con 3 meses de datos no se repite al trimestre siguiente; una minoría pequeña y con sentido económico se mantiene durante años».
+- **Durar una ventana no demuestra que la relación sea falsa.** Una real pero débil puede pasar el corte de significación un trimestre sí y otro no. Cuánto pesa eso se mide en la MIAX-097.
+- **En correlación, la poda también mata relaciones:** cada moneda guarda como mucho 8 de entrada, y una puede salir solo porque otra la adelanta.
+- Las ventanas del recuento por pareja se solapan (avanzan de mes en mes): 30 de 30 ventanas son unos 2 años y medio de datos, no 30 pruebas independientes. El azar de esa tabla es el uniforme, el menos exigente.
+- La curva de duración supone que las monedas que salen de la lista no son especiales. No es del todo cierto: salen las que pierden volumen.
+
+### 3.5. Cómo se repite
+
+```bash
+python -m miax.eval stability-persistence
+```
+
+Unos segundos. Tablas en `reports/tables/`: `stability_retention_3m.csv`, `stability_spells_3m.csv` (todas las rachas), `stability_survival_3m.csv` (la curva) y `stability_edges_3m.csv` (cada pareja posible y en cuántas ventanas aparece).

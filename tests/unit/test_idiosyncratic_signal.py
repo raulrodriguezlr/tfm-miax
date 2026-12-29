@@ -591,6 +591,7 @@ def test_registry_has_all_subcommands() -> None:
         "scaling-study",
         "graph-windows",
         "stability-similarity",
+        "stability-persistence",
     }
 
 
