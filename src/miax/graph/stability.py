@@ -118,6 +118,19 @@ def observable_symbols(graph: FoldGraph) -> tuple[str, ...]:
     return tuple(s for s in graph.symbols if s not in dropped)
 
 
+def align_common(
+    a: FoldGraph, b: FoldGraph
+) -> tuple[list[str], tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
+    """Monedas observables comunes, en el orden de `a`, y el indice de su submatriz en cada uno."""
+    in_b = set(observable_symbols(b))
+    common = [s for s in observable_symbols(a) if s in in_b]
+    position_a = {s: i for i, s in enumerate(a.symbols)}
+    position_b = {s: i for i, s in enumerate(b.symbols)}
+    ix_a = np.ix_(*[np.array([position_a[s] for s in common], dtype=int)] * 2)
+    ix_b = np.ix_(*[np.array([position_b[s] for s in common], dtype=int)] * 2)
+    return common, ix_a, ix_b
+
+
 def graph_similarity(a: FoldGraph, b: FoldGraph) -> dict[str, float | int]:
     """Parecido de dos grafos en sus monedas observables comunes, alineadas por nombre.
 
@@ -129,13 +142,8 @@ def graph_similarity(a: FoldGraph, b: FoldGraph) -> dict[str, float | int]:
             raise ValueError(
                 f"grafos no comparables, {name}: {getattr(a, name)!r} y {getattr(b, name)!r}"
             )
-    in_b = set(observable_symbols(b))
-    common = [s for s in observable_symbols(a) if s in in_b]
+    common, ix_a, ix_b = align_common(a, b)
     n = len(common)
-    position_a = {s: i for i, s in enumerate(a.symbols)}
-    position_b = {s: i for i, s in enumerate(b.symbols)}
-    ix_a = np.ix_(*[np.array([position_a[s] for s in common], dtype=int)] * 2)
-    ix_b = np.ix_(*[np.array([position_b[s] for s in common], dtype=int)] * 2)
     lag_a, lag_b = a.lag[ix_a], b.lag[ix_b]
     # La diagonal es 0 por contrato: no hace falta excluirla.
     edges_a, edges_b = lag_a > 0, lag_b > 0
