@@ -594,6 +594,8 @@ def test_registry_has_all_subcommands() -> None:
         "stability-persistence",
         "stability-regimes",
         "stability-categories",
+        "stress-graphs",
+        "stress-contrast",
     }
 
 

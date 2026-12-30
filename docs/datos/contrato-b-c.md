@@ -10,7 +10,7 @@ El **grafo de un fold** es el único objeto que pasa de B a C: la matriz de qui�
 
 Es un objeto `FoldGraph` (`miax.graph.FoldGraph`) con su fichero `.npz`. Hay **un grafo por fold**, no uno global (D-05). De un mismo fold puede haber varios que difieren en método, intervalo o factor (sección 8).
 
-**Garantía antifuga como parte del contrato:** el grafo que recibe C se estima **solo con datos anteriores al test del fold** (`estimation_end <= test_start`). Los estudios descriptivos 067–073 construyen el grafo sobre el propio test y **no** pasan por este contrato. El grafo causal de cada fold, estimado con su train, ya se genera con un comando (MIAX-087, sección 10); el de correlación a 1 minuto llega con la MIAX-137.
+**Garantía antifuga como parte del contrato:** el grafo que recibe C se estima **solo con datos anteriores al test del fold** (`estimation_end <= test_start`). Los estudios descriptivos 067–073 construyen el grafo sobre el propio test y **no** pasan por este contrato. El grafo causal de cada fold, estimado con su train, ya se genera con un comando (MIAX-087, sección 10); el de correlación a 1 minuto, también (MIAX-137, sección 11). Los modelos los leen con la función de la sección 12.
 
 ---
 
@@ -189,3 +189,68 @@ Las aristas de los 12 folds son **las mismas** que las del estudio de la MIAX-08
 - **El número de aristas depende en parte de los huecos:** PCMCI solo usa las filas en las que tienen dato todas las monedas que intervienen (MIAX-086). No se ha probado qué grafo saldría perdiendo menos filas.
 - **La validación sale algo optimista.** Los 12 meses incluyen los 2 últimos, que el modelo usa para decidir cuándo parar (D-80). El test no se ve afectado.
 - **Repetir el cálculo da las mismas aristas, pero no los mismos bytes.** Un trimestre repetido con otro número de procesos dio las mismas aristas y retardos, con diferencias de redondeo en el peso (del orden de 1e-17). Para comparar dos ficheros, usa una tolerancia.
+
+---
+
+## 11. El grafo de correlación de los 12 folds (MIAX-137)
+
+```bash
+python -m miax.graph correlation-folds --jobs 3
+```
+
+Estima un grafo por fold con la correlación con retardo a 1 minuto y lo guarda en `data/processed/graphs/lead_lag-1m-mean/`. Con 3 procesos, los 12 tardan unos 53 minutos; cada proceso ocupa entre 3 y 4 GB. Admite `--tests` y se comporta como el causal ante los errores.
+
+**Cómo se estima.** Con lo ya decidido: residuos de 1 minuto de los 12 meses de train, factor media sin las monedas de precio a saltos (D-86), retardos de 1 a 5 minutos, p-valor de D-49, FDR de Benjamini-Hochberg al 5 % y los 5 entrantes de más peso de cada moneda (D-77). Lleva las mismas monedas y en el mismo orden que el dataset.
+
+**El placebo de cada fold (D-50).** Con los mismos residuos se repite el cálculo a 61–65 minutos, donde no debería haber relación. Lo esperable es que salga significativo un 5 % de los pares, y se avisa si pasa del 10 %. Un aviso **no** impide guardar el grafo: queda en `params` (`placebo_fraction`, `placebo_passed`) y decide quien lo usa.
+
+Resultado con la caché completa (2026-12-28):
+
+| Test | Monedas | Aristas sin podar | Densidad sin podar | Aristas | Placebo |
+|---|---:|---:|---:|---:|---:|
+| 2023T1 | 38 | 868 | 0,617 | 190 | 3,6 % |
+| 2023T2 | 38 | 865 | 0,615 | 190 | 4,2 % |
+| 2023T3 | 39 | 901 | 0,608 | 195 | 5,3 % |
+| 2023T4 | 32 | 652 | 0,657 | 160 | 5,2 % |
+| 2024T1 | 38 | 746 | 0,531 | 187 | 4,5 % |
+| 2024T2 | 37 | 643 | 0,483 | 182 | 5,6 % |
+| 2024T3 | 37 | 620 | 0,465 | 182 | 6,2 % |
+| 2024T4 | 37 | 506 | 0,380 | 185 | 5,0 % |
+| 2025T1 | 39 | 792 | 0,534 | 195 | 6,4 % |
+| 2025T2 | 39 | 812 | 0,548 | 195 | 6,5 % |
+| 2025T3 | 38 | 814 | 0,579 | 190 | 5,5 % |
+| 2025T4 | 38 | 934 | 0,664 | 190 | 6,1 % |
+
+**El placebo pasa en los 12.** Los recuentos, antes y después de podar, son los mismos que los de la MIAX-246 ([poda-grafo.md](poda-grafo.md), §6.3). Ninguna moneda queda aislada.
+
+**Qué hay que tener en cuenta al usarlo:**
+
+- **Entre el 95 % y el 100 % de las aristas son de 1 minuto**, el retardo más corto posible. Parte puede ser precio atrasado de la moneda que sigue dentro del minuto (efecto Epps, D-61), no una ventaja que se pueda aprovechar.
+- **El número de aristas ya no avisa de un trimestre raro**, porque lo fija el máximo de 5 entrantes. Para eso está `params["n_edges_raw"]`, las aristas antes de podar.
+- El placebo mide si el p-valor está bien calibrado. No dice que las aristas sean causales ni útiles para predecir.
+
+---
+
+## 12. Cómo recibe el modelo el grafo de su fold (MIAX-137)
+
+```python
+from miax.models import load_dataset_graph, walk_forward
+
+for split in walk_forward("5m"):
+    graph = load_dataset_graph(split.dataset)  # el del horizonte: aquí, el causal
+    other = load_dataset_graph(split.dataset, method="lead_lag")  # el otro, para comparar
+    ...
+    del split
+```
+
+**Los modelos cogen el grafo siempre así, no con `load_fold_graph`.** Sin `method`, da el que toca a cada horizonte (D-78): correlación para 1 minuto y causal para 5, 15 y 60. Se para con un error si el grafo:
+
+- no existe (el mensaje lleva el comando que lo genera);
+- es de otro trimestre;
+- no se estimó exactamente con los 12 meses de train del fold, ni más ni menos;
+- tiene otras monedas, o las mismas en otro orden;
+- no es del método, intervalo o factor pedidos.
+
+El contrato (sección 6) solo comprueba que la estimación acaba antes del test **del propio grafo**. El grafo de un trimestre posterior cumple el contrato y, usado en uno anterior, sería una fuga: por eso hace falta esta comprobación. En los 12 folds reales, los dos grafos casan con su dataset.
+
+**Lo que no detecta:** un grafo antiguo con las mismas monedas y fechas pero otra poda u otro factor. **Si cambia la poda (D-77) o las monedas que entran en el factor (D-86), hay que volver a generar los grafos.**

@@ -1,10 +1,11 @@
-"""Grafo causal (PCMCI) de cada fold de D-37, estimado solo con su train (MIAX-087)."""
+"""Grafos de cada fold de D-37, causal (PCMCI) y de correlacion, solo con su train."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from numbers import Integral
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -19,9 +20,11 @@ from miax.graph.contract import (
     graph_path,
     save_fold_graph,
 )
-from miax.graph.fdr import FdrMethod
+from miax.graph.edges import build_edges
+from miax.graph.fdr import FdrMethod, fdr_table
 from miax.graph.pcmci import pcmci_edges, run_pcmci
 from miax.graph.prune import TRAIN_PRUNING, prune_edges
+from miax.graph.significance import Engine, Method, lead_lag_pvalues, placebo_calibration
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
 from miax.utils.config import REPO_ROOT
@@ -49,9 +52,34 @@ CAUSAL_MIN_VALID_SHARE = 0.5
 # D-77: hoy no poda, pero se pasa por `prune_edges` por si la decision cambia.
 CAUSAL_MIN_ABS_CORR, CAUSAL_MAX_IN_DEGREE = TRAIN_PRUNING[CAUSAL_METHOD]
 
+# Grafo de correlacion a 1 min (MIAX-137): los parametros de `lead_lag_pvalues` y del placebo.
+CORRELATION_METHOD = "lead_lag"
+CORRELATION_INTERVAL = "1m"
+CORRELATION_FACTOR = "mean"
+CORRELATION_MAX_LAG = 5
+CORRELATION_PVALUE_METHOD: Method = "pooled"
+CORRELATION_N_SHIFTS = 199
+CORRELATION_MIN_SHIFT_ROWS = 1440
+CORRELATION_SEED = 64
+CORRELATION_MIN_OBS = 1000
+CORRELATION_VOL_WINDOW = 60  # D-49
+CORRELATION_VOL_MIN_PERIODS = 30
+CORRELATION_ENGINE: Engine = "direct"
+CORRELATION_ALPHA = 0.05
+CORRELATION_FDR_METHOD: FdrMethod = "bh"
+CORRELATION_MIN_ABS_CORR, CORRELATION_MAX_IN_DEGREE = TRAIN_PRUNING[CORRELATION_METHOD]
+CORRELATION_PLACEBO_LAGS = (61, 62, 63, 64, 65)  # D-50
+CORRELATION_PLACEBO_ALPHA = 0.05
+CORRELATION_PLACEBO_MAX_FRACTION = 0.10
+
+# Intervalo al que se estima el grafo de cada metodo.
+INTERVAL_BY_METHOD: Mapping[str, str] = MappingProxyType(
+    {CORRELATION_METHOD: CORRELATION_INTERVAL, CAUSAL_METHOD: CAUSAL_INTERVAL}
+)
+
 # Fallos esperables de un fold: se anotan en su fila y no paran a los demas.
 _FOLD_ERRORS = (ValueError, OSError, RuntimeError, MemoryError)
-_COUNT_COLUMNS = ["n_nodes", "n_dropped", "n_edges", "n_isolated", "n_rows"]
+_COUNT_COLUMNS = ["n_nodes", "n_dropped", "n_edges_raw", "n_edges", "n_isolated", "n_rows"]
 BUILD_COLUMNS = [
     "fold",
     "n_nodes",
@@ -64,6 +92,28 @@ BUILD_COLUMNS = [
     "path",
     "error",
 ]
+CORRELATION_BUILD_COLUMNS = [
+    "fold",
+    "n_nodes",
+    "n_edges_raw",
+    "n_edges",
+    "density",
+    "n_isolated",
+    "n_rows",
+    "placebo_fraction",
+    "placebo_passed",
+    "path",
+    "error",
+]
+
+
+def _check_coins(fold: FoldData) -> None:
+    """`ValueError` si el fold no tiene al menos 2 monedas: no hay pares que estimar."""
+    if len(fold.kept) < 2:
+        raise ValueError(
+            f"Fold {fold.label}: menos de 2 monedas con datos en train ({len(fold.kept)}); "
+            "revisa la cache de velas con `python -m miax.ingest sync`"
+        )
 
 
 def causal_fold_graph(
@@ -87,11 +137,7 @@ def causal_fold_graph(
     # Import diferido: `miax.eval` importa `miax.graph`.
     from miax.eval.beta_study import horizon_residuals
 
-    if len(fold.kept) < 2:
-        raise ValueError(
-            f"Fold {fold.label}: menos de 2 monedas con datos en train ({len(fold.kept)}); "
-            "revisa la cache de velas con `python -m miax.ingest sync`"
-        )
+    _check_coins(fold)
     # Sin fuga: factor y residuos solo con [train_start, test_start), antes del test (D-05).
     residuals = horizon_residuals(
         fold, MeanFactor, CAUSAL_INTERVAL, part="train", base_dir=base_dir
@@ -143,6 +189,107 @@ def causal_fold_graph(
     )
 
 
+def correlation_fold_graph(
+    fold: FoldData,
+    *,
+    max_lag: int = CORRELATION_MAX_LAG,
+    pvalue_method: Method = CORRELATION_PVALUE_METHOD,
+    n_shifts: int = CORRELATION_N_SHIFTS,
+    min_shift_rows: int = CORRELATION_MIN_SHIFT_ROWS,
+    seed: int = CORRELATION_SEED,
+    min_obs: int = CORRELATION_MIN_OBS,
+    vol_window: int | None = CORRELATION_VOL_WINDOW,
+    vol_min_periods: int | None = CORRELATION_VOL_MIN_PERIODS,
+    engine: Engine = CORRELATION_ENGINE,
+    alpha: float = CORRELATION_ALPHA,
+    fdr_method: FdrMethod = CORRELATION_FDR_METHOD,
+    min_abs_corr: float = CORRELATION_MIN_ABS_CORR,
+    max_in_degree: int | None = CORRELATION_MAX_IN_DEGREE,
+    placebo_lags: Sequence[int] = CORRELATION_PLACEBO_LAGS,
+    placebo_alpha: float = CORRELATION_PLACEBO_ALPHA,
+    placebo_max_fraction: float = CORRELATION_PLACEBO_MAX_FRACTION,
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+) -> FoldGraph:
+    """Grafo de correlacion con retardo de un fold con los residuos de 1 min de su train.
+
+    El placebo (D-50) queda en `params` y, si no pasa, solo avisa: el grafo sale igual.
+    """
+    # Import diferido: `miax.eval` importa `miax.graph`.
+    from miax.eval.beta_study import horizon_residuals
+
+    # D-50: el placebo toma el maximo entre tantos retardos como el estudio, para pesar igual.
+    if len(set(placebo_lags)) != len(placebo_lags) or len(placebo_lags) != max_lag:
+        raise ValueError(
+            f"placebo_lags debe tener {max_lag} retardos sin repetir (max_lag): "
+            f"{list(placebo_lags)!r}"
+        )
+    _check_coins(fold)
+    # Sin fuga: factor y residuos solo con [train_start, test_start), antes del test (D-05).
+    residuals = horizon_residuals(
+        fold, MeanFactor, CORRELATION_INTERVAL, part="train", base_dir=base_dir
+    )
+    common = {
+        "n_shifts": n_shifts,
+        "method": pvalue_method,
+        "min_shift_rows": min_shift_rows,
+        "seed": seed,
+        "min_obs": min_obs,
+        "vol_window": vol_window,
+        "vol_min_periods": vol_min_periods,
+        "engine": engine,
+    }
+    # Sin fuga: retardos >= 1 y desfases del nulo, todo dentro de los residuos de train.
+    table = lead_lag_pvalues(residuals, max_lag, **common)
+    raw = build_edges(fdr_table(table, alpha, method=fdr_method))
+    edges = prune_edges(raw, min_abs_corr=min_abs_corr, max_in_degree=max_in_degree)
+    # Sin fuga: el placebo mira los mismos residuos de train, con retardos mas largos.
+    placebo = placebo_calibration(
+        residuals,
+        placebo_lags,
+        alpha=placebo_alpha,
+        max_fraction=placebo_max_fraction,
+        **common,
+    )
+    if not placebo.passed:
+        log.warning("Fold %s: el placebo no pasa; el grafo se guarda igual", fold.label)
+    params = {
+        "alpha": alpha,
+        "fdr_method": fdr_method,
+        "max_lag": max_lag,
+        "pvalue_method": pvalue_method,
+        "n_shifts": n_shifts,
+        "min_obs": min_obs,
+        "min_shift_rows": min_shift_rows,
+        "vol_window": vol_window,
+        "vol_min_periods": vol_min_periods,
+        "seed": seed,
+        "min_abs_corr": min_abs_corr,
+        "max_in_degree": max_in_degree,
+        "engine": engine,
+        "n_edges_raw": len(raw),
+        "n_rows": len(residuals),
+        "factor_excluded": list(fold.factor_excluded),
+        "placebo_fraction": float(placebo.fraction),
+        "placebo_max_fraction": float(placebo.max_fraction),
+        "placebo_passed": bool(placebo.passed),
+        "placebo_n_pairs": int(placebo.n_pairs),
+        "placebo_lags": [int(lag) for lag in placebo_lags],
+        "placebo_alpha": float(placebo_alpha),
+    }
+    # Sin fuga: la estimacion acaba en test_start (limite exclusivo).
+    return build_fold_graph(
+        edges,
+        fold.kept,
+        test_start=fold.test_start,
+        estimation_start=fold.train_start,
+        estimation_end=fold.test_start,
+        factor=CORRELATION_FACTOR,
+        method=CORRELATION_METHOD,
+        interval=CORRELATION_INTERVAL,
+        params=params,
+    )
+
+
 def fold_starts(tests: Sequence[str], jobs: int) -> list[pd.Timestamp]:
     """Valida `tests` y `jobs` sin leer datos y da los inicios de test sin repetir y ordenados."""
     # Import diferido: `miax.eval` importa `miax.graph`.
@@ -174,12 +321,13 @@ def _error_text(exc: BaseException) -> str:
 
 
 def _estimate_fold(
-    fold: FoldData, base_dir: str | Path, cache_dir: str | Path
+    method: str, fold: FoldData, base_dir: str | Path, cache_dir: str | Path
 ) -> dict[str, object]:
     """Estima y guarda el grafo de un fold, o da su error; de modulo para otro proceso."""
     row: dict[str, object] = {"fold": fold.label, "n_nodes": len(fold.kept), "error": ""}
+    build = causal_fold_graph if method == CAUSAL_METHOD else correlation_fold_graph
     try:
-        graph = causal_fold_graph(fold, base_dir=base_dir)
+        graph = build(fold, base_dir=base_dir)
         # Se guarda ya: un fallo en otro fold no pierde lo hecho.
         path = save_fold_graph(graph, cache_dir=cache_dir)
     except _FOLD_ERRORS as exc:
@@ -187,30 +335,37 @@ def _estimate_fold(
         return row
     linked = graph.lag > 0
     n = graph.n_nodes
-    dropped = graph.params["dropped"]
     row.update(
-        n_dropped=len(dropped),
-        dropped=";".join(dropped),
         n_edges=graph.n_edges,
         density=graph.n_edges / (n * (n - 1)) if n >= 2 else 0.0,
         n_isolated=int(np.count_nonzero(~(linked.any(axis=0) | linked.any(axis=1)))),
         n_rows=graph.params["n_rows"],
         path=_relative(path),
     )
+    if method == CAUSAL_METHOD:
+        dropped = graph.params["dropped"]
+        row.update(n_dropped=len(dropped), dropped=";".join(dropped))
+    else:
+        row.update({k: graph.params[k] for k in ("n_edges_raw", "placebo_fraction")})
+        row["placebo_passed"] = graph.params["placebo_passed"]
     return row
 
 
-def build_causal_graphs(
-    tests: Sequence[str] = WALK_FORWARD_TESTS,
+def _build_graphs(
+    method: str,
+    factor: str,
+    columns: list[str],
+    tests: Sequence[str],
     *,
-    universe: pd.DataFrame | None = None,
-    jobs: int = 1,
-    rebuild: bool = False,
-    base_dir: str | Path = DEFAULT_BASE_DIR,
-    panel_dir: str | Path = PANEL_DIR,
-    cache_dir: str | Path = GRAPH_DIR,
+    keep_train: bool,
+    universe: pd.DataFrame | None,
+    jobs: int,
+    rebuild: bool,
+    base_dir: str | Path,
+    panel_dir: str | Path,
+    cache_dir: str | Path,
 ) -> pd.DataFrame:
-    """Estima y guarda un grafo causal por fold; da una fila por fold, con `error` si falla."""
+    """Recorre los folds, estima y guarda el grafo de `method` y da una fila por fold."""
     # Import diferido: `miax.eval` importa `miax.graph`.
     from miax.eval.beta_study import load_fold
 
@@ -231,12 +386,12 @@ def build_causal_graphs(
             except _FOLD_ERRORS as exc:
                 failed[start] = _error_text(exc)
                 continue
-            # Sin fuga: el test no llega al calculo; PCMCI lee su train de la cache de velas.
-            fold = fold._replace(
-                returns_train=fold.returns_train.iloc[0:0],
-                returns_test=fold.returns_test.iloc[0:0],
-            )
-            yield start, (fold, base_dir, cache_dir)
+            # Sin fuga: el test nunca llega al calculo; el train solo va si `keep_train`
+            # (PCMCI lee el suyo de la cache de velas).
+            fold = fold._replace(returns_test=fold.returns_test.iloc[0:0])
+            if not keep_train:
+                fold = fold._replace(returns_train=fold.returns_train.iloc[0:0])
+            yield start, (method, fold, base_dir, cache_dir)
             del fold  # no retener el fold mientras se espera hueco
 
     done = run_bounded(_estimate_fold, tasks(), jobs)
@@ -247,9 +402,9 @@ def build_causal_graphs(
             log.warning("Fold %s sin grafo: %s", row["fold"], row["error"])
             previous = graph_path(
                 start,
-                method=CAUSAL_METHOD,
-                interval=CAUSAL_INTERVAL,
-                factor=CAUSAL_FACTOR,
+                method=method,
+                interval=INTERVAL_BY_METHOD[method],
+                factor=factor,
                 cache_dir=cache_dir,
             )
             if previous.is_file():
@@ -257,8 +412,65 @@ def build_causal_graphs(
                     "Fold %s: el fichero %s es de una ejecucion anterior", row["fold"], previous
                 )
         rows.append(row)
-    table = pd.DataFrame(rows, columns=BUILD_COLUMNS)
-    table[_COUNT_COLUMNS] = table[_COUNT_COLUMNS].astype("Int64")
-    table["density"] = table["density"].astype("float64")
-    table[["dropped", "path"]] = table[["dropped", "path"]].fillna("")
+    table = pd.DataFrame(rows, columns=columns)
+    counts = [c for c in _COUNT_COLUMNS if c in columns]
+    table[counts] = table[counts].astype("Int64")
+    floats = [c for c in ("density", "placebo_fraction") if c in columns]
+    table[floats] = table[floats].astype("float64")
+    if "placebo_passed" in columns:
+        table["placebo_passed"] = table["placebo_passed"].astype("boolean")
+    texts = [c for c in ("dropped", "path") if c in columns]
+    table[texts] = table[texts].fillna("")
     return table
+
+
+def build_causal_graphs(
+    tests: Sequence[str] = WALK_FORWARD_TESTS,
+    *,
+    universe: pd.DataFrame | None = None,
+    jobs: int = 1,
+    rebuild: bool = False,
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+    panel_dir: str | Path = PANEL_DIR,
+    cache_dir: str | Path = GRAPH_DIR,
+) -> pd.DataFrame:
+    """Estima y guarda un grafo causal por fold; da una fila por fold, con `error` si falla."""
+    return _build_graphs(
+        CAUSAL_METHOD,
+        CAUSAL_FACTOR,
+        BUILD_COLUMNS,
+        tests,
+        keep_train=False,
+        universe=universe,
+        jobs=jobs,
+        rebuild=rebuild,
+        base_dir=base_dir,
+        panel_dir=panel_dir,
+        cache_dir=cache_dir,
+    )
+
+
+def build_correlation_graphs(
+    tests: Sequence[str] = WALK_FORWARD_TESTS,
+    *,
+    universe: pd.DataFrame | None = None,
+    jobs: int = 1,
+    rebuild: bool = False,
+    base_dir: str | Path = DEFAULT_BASE_DIR,
+    panel_dir: str | Path = PANEL_DIR,
+    cache_dir: str | Path = GRAPH_DIR,
+) -> pd.DataFrame:
+    """Estima y guarda un grafo de correlacion por fold; una fila por fold, con `error` si falla."""
+    return _build_graphs(
+        CORRELATION_METHOD,
+        CORRELATION_FACTOR,
+        CORRELATION_BUILD_COLUMNS,
+        tests,
+        keep_train=True,
+        universe=universe,
+        jobs=jobs,
+        rebuild=rebuild,
+        base_dir=base_dir,
+        panel_dir=panel_dir,
+        cache_dir=cache_dir,
+    )
