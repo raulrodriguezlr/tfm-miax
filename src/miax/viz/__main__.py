@@ -17,8 +17,9 @@ from miax.viz.causal_graph import REQUIRED_COLUMNS, build_causal_graph_report
 from miax.viz.correlation_before_after import build_correlation_before_after_report
 from miax.viz.factor_comparison import build_factor_comparison_report
 from miax.viz.graph3d import VISOR_OUT_DIR, build_graph3d
+from miax.viz.graph_evolution import build_graph_evolution_report
 from miax.viz.lead_lag_graph import DEFAULT_TOP_K, build_lead_lag_graph_report
-from miax.viz.raw_correlation import build_raw_correlation_report
+from miax.viz.raw_correlation import FIGURES_DIR, build_raw_correlation_report
 
 logger = get_logger(__name__)
 
@@ -141,6 +142,15 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=1,
         help="Folds en paralelo, un proceso por fold (por defecto 1).",
+    )
+    evolution = subparsers.add_parser(
+        "graph-evolution",
+        description="Figura de memoria de la evolucion temporal del grafo (grafos por ventana).",
+    )
+    evolution.add_argument(
+        "--out-dir",
+        default=FIGURES_DIR,
+        help=f"Carpeta de salida (por defecto {FIGURES_DIR}).",
     )
     return parser
 
@@ -311,6 +321,17 @@ def _run_causal_graph(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_graph_evolution(args: argparse.Namespace) -> int:
+    """Subcomando `graph-evolution`: 1 si falla el trabajo (por ejemplo, faltan grafos)."""
+    try:
+        paths = build_graph_evolution_report(out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, ConfigError) as exc:
+        logger.error("Fallo la figura de la evolucion del grafo: %s", exc)
+        return 1
+    logger.info("Figura: %s", paths.png)
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "raw-correlation": _run_raw_correlation,
@@ -319,6 +340,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "graph-3d": _run_graph_3d,
     "lead-lag-graph": _run_lead_lag_graph,
     "causal-graph": _run_causal_graph,
+    "graph-evolution": _run_graph_evolution,
 }
 
 

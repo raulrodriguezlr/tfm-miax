@@ -26,6 +26,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Comparación de la estabilidad del grafo por tipo de moneda (`python -m miax.eval stability-categories`): las relaciones que reciben las L1 se repiten menos que las de las memecoins, con margen de error que tiene en cuenta los sucesos comunes (MIAX-095)
 - Comparación del grafo en semanas de crisis y de calma (`python -m miax.eval stress-graphs` y `stress-contrast`): no se ve que cambie quién adelanta a quién; en crisis se detectan más relaciones, sobre todo en 2025 (MIAX-096)
 - Prueba conjunta de las medidas de estabilidad con cuatro historias inventadas (estable, inestable, con un núcleo fijo y con cambio gradual): cada medida responde lo que debe. También deja escrito que la curva de duración, por sí sola, no basta para llamar inestable a un grafo (MIAX-098)
+- Figura de la memoria con la evolución del grafo entre 2021 y 2025 (`python -m miax.viz graph-evolution`): qué relaciones se repiten de un trimestre a otro, cuánto se parecen los grafos seguidos y qué parejas reaparecen más a menudo (MIAX-099)
 
 ### Añadido · Épica 4 (grafo de lead-lag, cierre)
 - Comprobado que dividir cada movimiento por la volatilidad de la última hora aguanta los saltos bruscos (`python -m miax.eval scaling-study`): en 2022, también en las semanas de LUNA y FTX, no salen relaciones falsas de más y el grafo casi no cambia con ventanas más cortas (MIAX-236)

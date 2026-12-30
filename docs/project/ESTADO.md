@@ -10,11 +10,11 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-098 | `feature/MIAX-098` | 2026-12-30 | en revisión |
+| Alonso | MIAX-099 | `feature/MIAX-099` | 2026-12-30 | en revisión |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.7` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.9` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -121,7 +121,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-93 | **No se pueden fechar cambios de régimen con los grafos de 1 y 3 meses (MIAX-094):** no se marca ninguna ruptura, y tampoco se afirma que no las hubiera. No cambia nada del modelo. | Ningún corte supera el umbral, calibrado con un máximo de 4,6 % de falsas alarmas. Pero con rupturas plantadas en los grafos reales se detecta como mucho el 1,5 % (correlación) y el 11 % (PCMCI): la variación normal del grafo tapa incluso un cambio total. Otro método iría en ticket propio, con la condición de que detecte rupturas plantadas en datos reales. Detalle en `docs/datos/estabilidad-grafo.md` §4. | MIAX-094 |
 | D-94 | **Las relaciones que reciben las L1 no son más estables que las de las memecoins (MIAX-095):** desde abril de 2024 son menos estables, claro con PCMCI y más débil con correlación. No cambia nada del modelo. | Exceso de parecido sobre el azar entre trimestres: 0,065 frente a 0,137 en correlación y -0,002 frente a 0,132 en PCMCI. Regla fijada antes de mirar: la diferencia debe salir con dos márgenes de error, uno por monedas y otro por monedas y fechas. No se separa la categoría de la liquidez. Detalle en `docs/datos/estabilidad-grafo.md` §5. | MIAX-095 |
 | D-95 | **No se ve que el grafo cambie en las crisis (MIAX-096):** el de las semanas agitadas y el de las tranquilas de un mismo año se parecen tanto como dos mitades al azar, con los dos métodos. No se justifica un grafo aparte para periodos de crisis. | Regla fijada antes de mirar, con una prueba que detecta un cambio en el 25 % de las monedas al menos el 98,6 % de las veces. En estrés se detectan más relaciones, pero depende de 2025 y puede ser que solo se vean mejor. No descarta cambios menores ni de unas horas. Detalle en `docs/datos/estabilidad-grafo.md` §6. | MIAX-096 |
-| D-?? | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
+| D-96 | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
 
 ---
 
@@ -159,6 +159,13 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-30 · Alonso · MIAX-099
+- **Hecho:** `python -m miax.viz graph-evolution` (`src/miax/viz/graph_evolution.py`) pinta la figura de memoria de la evolución del grafo: cinco grafos de PCMCI con lo que se repite y lo que no, el parecido con tres meses antes y el núcleo que persiste. Solo lee los grafos de MIAX-091; no estima nada. No se tocan `graph/` ni `eval/`.
+- **Decisión:** ninguna `D-??`: es una figura descriptiva. No se marcan LUNA, FTX ni otras crisis, porque D-93 dice que con estos grafos no se pueden fechar cambios. Los trimestres (el cuarto de cada año) y las 22 parejas salen de una regla fija, no se eligen a mano.
+- **Comprobado con datos reales:** los 110 grafos calculados en mi ordenador dan los mismos números publicados en `docs/datos/estabilidad-grafo.md`: 255 y 46 relaciones de mediana, exceso a tres meses de 0,12 y 0,09, retención del 34 % y el 23 %, y 22 parejas en el núcleo.
+- **Ojo:** hacen falta las 55 ventanas de cada método (`python -m miax.eval graph-windows`; unos 45 minutos con 4 procesos). Si falta una, el comando para y dice cuál.
+- **Además:** numerada la `D-??` de MIAX-137 (PR #113) como D-96. §1: fila de la 098 (mergeada) sustituida y snapshot en `.9`.
 
 ### 2026-12-30 · Alonso · MIAX-098
 - **Hecho:** `tests/unit/test_stability_cases.py` pasa por las medidas de la Épica 6 cuatro historias inventadas de 12 trimestres, con respuesta conocida: estable con un 10 % de ruido, inestable, con un núcleo fijo del 20 % y con cambio gradual. Cada medida responde lo que debe con las 5 semillas. No se toca `src/`.
@@ -232,7 +239,7 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 
 ### 2026-12-28 · Alonso · MIAX-137
 - **Hecho:** el grafo de correlación a 1 min de cada fold, estimado solo con su train (`correlation_fold_graph`, `build_correlation_graphs` y `python -m miax.graph correlation-folds [--tests ...] [--jobs N] [--rebuild]`), con el placebo de D-50 y las aristas sin podar guardados en `params`. Y la unión con los modelos: `load_dataset_graph` y `check_graph_matches` en `src/miax/models/graphs.py`.
-- **Decisión:** `D-??` (los modelos cogen el grafo con `load_dataset_graph`).
+- **Decisión:** D-96 (los modelos cogen el grafo con `load_dataset_graph`).
 - **Humo real:** los 12 folds con `--jobs 3` en 53 min, sin errores. De 160 a 195 aristas, con los mismos recuentos que la MIAX-246 antes y después de podar. **El placebo pasa en los 12** (3,6–6,5 %, límite 10 %). Los 12 datasets reales casan con sus dos grafos.
 - **Refactor de la 087, sin cambio de comportamiento:** el recorrido de los folds pasa a una función común a los dos grafos. Sus tests pasan sin tocarlos.
 - **Cambio menor en la 101:** `GRAPH_FOR_HORIZON` toma el intervalo de cada método de `INTERVAL_BY_METHOD` (`miax.graph`). Los valores son los mismos.

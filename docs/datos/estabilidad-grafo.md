@@ -2,6 +2,32 @@
 
 El grafo de lead-lag dice qué moneda adelanta a cuál. Si esas relaciones cambian de un trimestre a otro, usar el grafo de ayer para predecir mañana pierde sentido. Esta página reúne lo que se mide en la Épica 6, ticket a ticket.
 
+## Figura de la memoria (MIAX-099)
+
+```bash
+python -m miax.viz graph-evolution
+```
+
+Unos segundos, a partir de los grafos de la sección 1: hay que haberlos calculado antes y tienen que estar las 55 ventanas de cada método. Deja `reports/figures/graph_evolution_3m.png` y `.pdf`, que no se versionan. Resume las secciones 1 a 3 en tres paneles:
+
+- **(a) Un grafo de PCMCI por año**, siempre el del cuarto trimestre. Cada moneda ocupa el mismo sitio en los cinco. En azul, las relaciones que ya estaban tres meses antes. En naranja, las que no estaban. En gris, las que no se pueden comparar porque alguna de las dos monedas no se podía observar entonces.
+- **(b) El parecido con la ventana de tres meses antes** (el exceso de la §2), con los dos métodos. La línea de 0,2 es el límite que se fijó para la mediana, no para cada punto.
+- **(c) El núcleo que persiste** (§3.3): las 22 parejas de PCMCI, ventana a ventana.
+
+| Trimestre | Relaciones | Comparables | De ellas, ya estaban |
+|---|---|---|---|
+| 2021T4 | 44 | 23 | 6 |
+| 2022T4 | 34 | 21 | 6 |
+| 2023T4 | 16 | 10 | 1 |
+| 2024T4 | 76 | 38 | 9 |
+| 2025T4 | 132 | 106 | 13 |
+
+**Cómo no leerla:**
+
+- Los recuentos de (a) miran hacia atrás: de las relaciones de hoy, cuántas estaban. La retención de la §3.2 mira hacia delante: de las de entonces, cuántas siguen. No tienen por qué coincidir.
+- **No se marca ninguna crisis**, a propósito: con estos grafos no se pueden fechar cambios (§4). Un pico o un valle de (b) no es una ruptura.
+- Que una relación no se repita no demuestra que fuera falsa (§3.4), y la figura no habla del grafo de 12 meses que usa el modelo.
+
 ## 1. Un grafo por ventana (MIAX-091)
 
 ### 1.1. Qué se hace
