@@ -8,6 +8,7 @@ from miax.models.dataset import (
     load_fold_dataset,
     target_frame,
 )
+from miax.models.graphs import check_graph_matches, load_dataset_graph
 from miax.models.splits import FoldSplit, check_no_overlap, split_fold, walk_forward
 from miax.models.task import (
     ECONOMIC_HORIZONS,
@@ -38,10 +39,12 @@ __all__ = [
     "FoldDataset",
     "FoldSplit",
     "build_predictions",
+    "check_graph_matches",
     "check_no_overlap",
     "decision_grid",
     "forward_target",
     "iter_batches",
+    "load_dataset_graph",
     "load_fold_dataset",
     "load_predictions",
     "prediction_path",

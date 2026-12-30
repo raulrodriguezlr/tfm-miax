@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from miax.graph.contract import INTERVALS, is_safe_name
+from miax.graph.fold_graph import INTERVAL_BY_METHOD
 from miax.ingest.klines import interval_ms
 from miax.utils.io import read_parquet, resolve_repo_path, write_parquet
 from miax.utils.logging import get_logger
@@ -26,10 +27,13 @@ ECONOMIC_HORIZONS: tuple[str, ...] = ("15m", "1h")
 # (metodo, intervalo) del grafo que recibe el modelo de cada horizonte.
 GRAPH_FOR_HORIZON: Mapping[str, tuple[str, str]] = MappingProxyType(
     {
-        "1m": ("lead_lag", "1m"),
-        "5m": ("pcmci", "5m"),
-        "15m": ("pcmci", "5m"),
-        "1h": ("pcmci", "5m"),
+        horizon: (method, INTERVAL_BY_METHOD[method])
+        for horizon, method in (
+            ("1m", "lead_lag"),
+            ("5m", "pcmci"),
+            ("15m", "pcmci"),
+            ("1h", "pcmci"),
+        )
     }
 )
 PREDICTION_COLUMNS: tuple[str, ...] = (

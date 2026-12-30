@@ -15,7 +15,13 @@ from miax.graph.contract import (
 )
 from miax.graph.edges import build_edges
 from miax.graph.fdr import benjamini_hochberg, fdr_table
-from miax.graph.fold_graph import build_causal_graphs, causal_fold_graph
+from miax.graph.fold_graph import (
+    INTERVAL_BY_METHOD,
+    build_causal_graphs,
+    build_correlation_graphs,
+    causal_fold_graph,
+    correlation_fold_graph,
+)
 from miax.graph.hayashi_yoshida import hy_correlation, hy_lead_lag
 from miax.graph.lead_lag import (
     LagSweep,
@@ -49,6 +55,7 @@ __all__ = [
     "GRAPH_DIR",
     "GRAPH_FORMAT_VERSION",
     "INTERVALS",
+    "INTERVAL_BY_METHOD",
     "METHODS",
     "MISSING_FLAG",
     "TRAIN_PRUNING",
@@ -61,11 +68,13 @@ __all__ = [
     "benjamini_hochberg",
     "build_adjacency",
     "build_causal_graphs",
+    "build_correlation_graphs",
     "build_edges",
     "build_fold_graph",
     "candidate_links",
     "causal_fold_graph",
     "compare_pvalue_methods",
+    "correlation_fold_graph",
     "correlation_from_sums",
     "cross_correlation",
     "fdr_table",
