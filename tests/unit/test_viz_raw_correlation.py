@@ -515,7 +515,7 @@ def test_cli_period_not_in_universe_exits_1(capsys: pytest.CaptureFixture[str]) 
 
 
 def test_cli_registry_maps_names_to_functions() -> None:
-    """El registro de subcomandos tiene los de MIAX-054, 055, 060 y `graph-3d`."""
+    """El registro de subcomandos tiene las figuras y tablas de `miax.viz`."""
     assert set(cli._COMMANDS) == {
         "raw-correlation",
         "factor-comparison",
@@ -523,6 +523,7 @@ def test_cli_registry_maps_names_to_functions() -> None:
         "graph-3d",
         "lead-lag-graph",
         "causal-graph",
+        "graph-evolution",
     }
 
 
