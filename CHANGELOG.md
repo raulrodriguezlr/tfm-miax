@@ -15,6 +15,14 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Épica 6 (estabilidad del grafo)
+- Un grafo de relaciones por cada tramo de 3 meses, avanzando de mes en mes desde 2021 (`python -m miax.eval graph-windows`), con correlación y con PCMCI. Es la base para medir si las relaciones entre monedas duran o cambian (MIAX-091)
+- Medida de cuánto se parecen los grafos de dos épocas distintas, comparada con lo que saldría al azar (`python -m miax.eval stability-similarity`): el grafo de un trimestre se parece poco al del siguiente, aunque más que por casualidad (MIAX-092)
+- Medida de cuánto dura cada relación entre monedas (`python -m miax.eval stability-persistence`): la mayoría dura un solo trimestre, pero hay un núcleo pequeño que se mantiene años, como BNB con CAKE o SOL con JUP (MIAX-093)
+- Búsqueda de fechas en las que el grafo cambia de golpe (`python -m miax.eval stability-regimes`), con una prueba que planta rupturas en los datos reales: no se puede fechar ninguna, porque el grafo varía tanto cada mes que taparía incluso un cambio total (MIAX-094)
+- Comparación de la estabilidad del grafo por tipo de moneda (`python -m miax.eval stability-categories`): las relaciones que reciben las L1 se repiten menos que las de las memecoins, con margen de error que tiene en cuenta los sucesos comunes (MIAX-095)
+- Comparación del grafo en semanas de crisis y de calma (`python -m miax.eval stress-graphs` y `stress-contrast`): no se ve que cambie quién adelanta a quién; en crisis se detectan más relaciones, sobre todo en 2025 (MIAX-096)
+
 ### Añadido · Épica 4 (grafo de lead-lag, cierre)
 - Comprobado que dividir cada movimiento por la volatilidad de la última hora aguanta los saltos bruscos (`python -m miax.eval scaling-study`): en 2022, también en las semanas de LUNA y FTX, no salen relaciones falsas de más y el grafo casi no cambia con ventanas más cortas (MIAX-236)
 

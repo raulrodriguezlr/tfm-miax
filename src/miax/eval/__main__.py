@@ -3,7 +3,9 @@
 Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-sensitivity`,
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
-`embargo-study` y `scaling-study`.
+`embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity`,
+`stability-persistence`, `stability-regimes`, `stability-categories`, `stress-graphs` y
+`stress-contrast`.
 """
 
 from __future__ import annotations
@@ -21,6 +23,15 @@ from miax.eval.beta_study import (
     compare_schemes,
     fold_windows,
     write_tables,
+)
+from miax.eval.category_study import (
+    DEFAULT_FIRST_START,
+    DEFAULT_N_SERIES,
+    MAX_FALSE_PCT,
+    study_categories,
+    study_coverage,
+    write_category_tables,
+    write_coverage_table,
 )
 from miax.eval.coin_influence import (
     study_coin_influence,
@@ -41,6 +52,16 @@ from miax.eval.factor_sensitivity import (
     SENSITIVITY_MAKERS,
     study_factor_sensitivity,
     write_factor_sensitivity_tables,
+)
+from miax.eval.graph_windows import (
+    DEFAULT_STEP_MONTHS,
+    DEFAULT_WINDOW_MONTHS,
+    FIRST_END,
+    LAST_END,
+    WINDOW_METHODS,
+    build_window_graphs,
+    window_ends,
+    write_window_table,
 )
 from miax.eval.idiosyncratic_signal import study_signal, write_signal_tables
 from miax.eval.indirect_edges import study_indirect_edges, write_indirect_edges_tables
@@ -79,7 +100,29 @@ from miax.eval.scaling_study import (
 from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
+from miax.eval.split_graphs import DEFAULT_JOBS
+from miax.eval.stability_study import (
+    calibrate_breaks,
+    calibration_passes,
+    planted_power,
+    regime_edge_counts,
+    study_persistence,
+    study_regimes,
+    study_similarity,
+    write_calibration_table,
+    write_persistence_tables,
+    write_power_table,
+    write_regime_tables,
+    write_similarity_tables,
+)
+from miax.eval.stress_study import (
+    DEFAULT_N_SPLITS,
+    build_stress_graphs,
+    study_stress,
+    write_stress_tables,
+)
 from miax.features.resample import bar_factor
+from miax.graph.stability import SIDES
 from miax.utils import get_logger
 from miax.utils.config import ConfigError
 
@@ -87,6 +130,8 @@ logger = get_logger(__name__)
 
 DEFAULT_WINDOWS = (30, 90)
 DEFAULT_HORIZONS = ("1m", "5m", "15m")
+# Separaciones en meses que se enseñan en el log de `stability-similarity`.
+STABILITY_LOG_GAPS = (1, 3, 6, 12, 24)
 
 
 def _max_in_degree(text: str) -> int | None:
@@ -565,6 +610,208 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     scaling.add_argument("--rebuild", action="store_true", help="Reconstruye los paneles.")
+    windows = subparsers.add_parser(
+        "graph-windows",
+        description="Un grafo de lead-lag por ventana deslizante de meses naturales (MIAX-091).",
+    )
+    windows.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    windows.add_argument(
+        "--first-end",
+        default=FIRST_END,
+        help=f"Primer fin de ventana, primer dia de mes YYYY-MM-DD (por defecto {FIRST_END}).",
+    )
+    windows.add_argument(
+        "--last-end", default=LAST_END, help=f"Ultimo fin de ventana (por defecto {LAST_END})."
+    )
+    windows.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    windows.add_argument(
+        "--step-months",
+        type=int,
+        default=DEFAULT_STEP_MONTHS,
+        help=f"Paso entre ventanas en meses (por defecto {DEFAULT_STEP_MONTHS}).",
+    )
+    windows.add_argument(
+        "--jobs", type=int, default=1, help="Ventanas a la vez, una por proceso (por defecto 1)."
+    )
+    windows.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Recalcula los grafos ya guardados; usarlo tras resincronizar la cache.",
+    )
+    windows.add_argument(
+        "--out-dir",
+        default=TABLES_DIR,
+        help="Carpeta de las tablas (por defecto reports/tables); la tabla se sobrescribe entera.",
+    )
+    stability = subparsers.add_parser(
+        "stability-similarity",
+        description="Parecido entre los grafos por ventana ya guardados (MIAX-092).",
+    )
+    stability.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    stability.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    stability.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    persistence = subparsers.add_parser(
+        "stability-persistence",
+        description="Cuanto duran las aristas de los grafos por ventana ya guardados (MIAX-093).",
+    )
+    persistence.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    persistence.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    persistence.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    regimes = subparsers.add_parser(
+        "stability-regimes",
+        description="Fechas de ruptura en la secuencia de grafos por ventana (MIAX-094).",
+    )
+    regimes.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    regimes.add_argument(
+        "--series",
+        type=int,
+        default=1000,
+        help="Series inventadas por escenario (por defecto 1000).",
+    )
+    mode = regimes.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--calibrate",
+        action="store_true",
+        help="Solo mide falsas rupturas y aciertos; sale con 1 si las falsas pasan del limite.",
+    )
+    mode.add_argument(
+        "--power",
+        action="store_true",
+        help="Solo mide cuantas rupturas plantadas en los grafos guardados se detectan.",
+    )
+    regimes.add_argument(
+        "--plants",
+        type=int,
+        default=200,
+        help="Rupturas plantadas por tamano con --power (por defecto 200).",
+    )
+    regimes.add_argument("--jobs", type=int, default=1, help="Escenarios a la vez (por defecto 1).")
+    regimes.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    categories = subparsers.add_parser(
+        "stability-categories",
+        description="Estabilidad de los grafos por ventana segun la categoria (MIAX-095).",
+    )
+    categories.add_argument(
+        "--methods",
+        nargs="+",
+        default=list(WINDOW_METHODS),
+        choices=list(WINDOW_METHODS),
+        help="Metodos del grafo (por defecto pcmci y lead_lag).",
+    )
+    categories.add_argument(
+        "--window-months",
+        type=int,
+        default=DEFAULT_WINDOW_MONTHS,
+        help=f"Largo de la ventana en meses (por defecto {DEFAULT_WINDOW_MONTHS}).",
+    )
+    categories.add_argument(
+        "--first-start",
+        default=DEFAULT_FIRST_START,
+        help=f"Inicio del tramo que decide, YYYY-MM-DD (por defecto {DEFAULT_FIRST_START}).",
+    )
+    categories.add_argument(
+        "--side",
+        default="in",
+        choices=list(SIDES),
+        help="Aristas de cada moneda: in las que recibe (por defecto), out o within.",
+    )
+    categories.add_argument(
+        "--check",
+        action="store_true",
+        help="Solo la cobertura del intervalo con datos inventados; sale con 1 si no la cumple.",
+    )
+    categories.add_argument(
+        "--series",
+        type=int,
+        default=DEFAULT_N_SERIES,
+        help=f"Series inventadas con --check (por defecto {DEFAULT_N_SERIES}).",
+    )
+    categories.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    graphs = subparsers.add_parser(
+        "stress-graphs",
+        description="Estima los grafos de estres, calma y repartos al azar (MIAX-096).",
+    )
+    contrast = subparsers.add_parser(
+        "stress-contrast",
+        description="Contrasta el grafo en estres y en calma con los grafos guardados (MIAX-096).",
+    )
+    for stress in (graphs, contrast):
+        stress.add_argument(
+            "--methods",
+            nargs="+",
+            default=list(WINDOW_METHODS),
+            choices=list(WINDOW_METHODS),
+            help="Metodos del grafo (por defecto pcmci y lead_lag).",
+        )
+        stress.add_argument(
+            "--splits",
+            type=int,
+            default=DEFAULT_N_SPLITS,
+            help=f"Repartos al azar por anno (por defecto {DEFAULT_N_SPLITS}).",
+        )
+    graphs.add_argument(
+        "--jobs",
+        type=int,
+        default=DEFAULT_JOBS,
+        help=f"Procesos a la vez (por defecto {DEFAULT_JOBS}).",
+    )
+    graphs.add_argument("--rebuild", action="store_true", help="Reestima los ya guardados.")
+    graphs.add_argument(
+        "--only", choices=["random", "real"], help="Solo los repartos al azar o solo los reales."
+    )
+    contrast.add_argument(
+        "--power", action="store_true", help="Solo la potencia; lee solo los repartos al azar."
+    )
+    contrast.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
     return parser
 
 
@@ -1141,6 +1388,225 @@ def _run_scaling_study(args: argparse.Namespace) -> int:
     return 1 if len(failed) or len(broken) else 0
 
 
+def _run_graph_windows(args: argparse.Namespace) -> int:
+    """Subcomando `graph-windows`: 2 si los argumentos no valen, 1 si falla alguna ventana."""
+    if args.jobs < 1 or args.window_months < 1:
+        logger.error("Hacen falta --jobs >= 1 y --window-months >= 1")
+        return 2
+    try:
+        ends = window_ends(args.first_end, args.last_end, step_months=args.step_months)
+    except ValueError as exc:
+        logger.error("Argumentos no validos: %s", exc)
+        return 2
+    try:
+        table = build_window_graphs(
+            ends,
+            methods=args.methods,
+            window_months=args.window_months,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+        )
+        write_window_table(table, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo la secuencia de grafos por ventana: %s", exc)
+        return 1
+    failed = table.loc[table["error"] != "", ["method", "end"]]
+    logger.info("Grafos por ventana: %d de %d", len(table) - len(failed), len(table))
+    if len(failed):
+        logger.error(
+            "Ventanas sin grafo: %s",
+            ", ".join(f"{m} {e}" for m, e in failed.itertuples(index=False)),
+        )
+        return 1
+    return 0
+
+
+def _run_stability_similarity(args: argparse.Namespace) -> int:
+    """Subcomando `stability-similarity`: 2 argumentos, 1 si faltan grafos o falla algo."""
+    if args.window_months < 1:
+        logger.error("Hace falta --window-months >= 1")
+        return 2
+    try:
+        result = study_similarity(args.methods, window_months=args.window_months)
+        write_similarity_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo el parecido entre grafos: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    shown = result.decay[result.decay["gap_months"].isin(STABILITY_LOG_GAPS)]
+    logger.info("Parecido por separacion en meses:\n%s", shown.to_string(index=False))
+    return 0
+
+
+def _run_stability_persistence(args: argparse.Namespace) -> int:
+    """Subcomando `stability-persistence`: 2 argumentos, 1 si faltan grafos o falla algo."""
+    if args.window_months < 1:
+        logger.error("Hace falta --window-months >= 1")
+        return 2
+    try:
+        result = study_persistence(args.methods, window_months=args.window_months)
+        write_persistence_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo la persistencia de aristas: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    logger.info(
+        "Retencion a un paso (las cadenas no son independientes):\n%s",
+        result.retention[result.retention["step"] == 1].to_string(index=False),
+    )
+    logger.info(
+        "Supervivencia a una ventana:\n%s",
+        result.survival[result.survival["length"] == 1].to_string(index=False),
+    )
+    return 0
+
+
+def _run_stability_regimes(args: argparse.Namespace) -> int:
+    """Subcomando `stability-regimes`: 2 argumentos, 1 si falla algo o la calibracion no pasa."""
+    # Con menos de 19 series ningun p-valor baja de 0,05 y la calibracion pasaria en vacio.
+    if args.series < 19 or args.jobs < 1 or args.plants < 1:
+        logger.error("--series debe ser >= 19, y --jobs y --plants >= 1")
+        return 2
+    try:
+        if args.calibrate:
+            table = calibrate_breaks(
+                regime_edge_counts(args.methods), n_series=args.series, jobs=args.jobs
+            )
+            write_calibration_table(table, out_dir=args.out_dir)
+            logger.info("Calibracion de rupturas:\n%s", table.to_string(index=False))
+            if not calibration_passes(table):
+                logger.error("Las falsas rupturas pasan del 10 %%: el metodo no vale")
+                return 1
+            return 0
+        if args.power:
+            table = planted_power(
+                args.methods, n_plants=args.plants, n_series=args.series, jobs=args.jobs
+            )
+            write_power_table(table, out_dir=args.out_dir)
+            logger.info("Rupturas plantadas:\n%s", table.to_string(index=False))
+            return 0
+        for result in study_regimes(args.methods, n_series=args.series, jobs=args.jobs):
+            write_regime_tables(result, out_dir=args.out_dir)
+            logger.info("Rupturas de %s:\n%s", result.method, result.breaks.to_string(index=False))
+    except (ValueError, OSError, MemoryError) as exc:
+        logger.error(
+            "Fallo el estudio de rupturas: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months 1` (lead_lag) o 3 (pcmci)",
+            exc,
+        )
+        return 1
+    return 0
+
+
+def _run_stability_categories(args: argparse.Namespace) -> int:
+    """Subcomando `stability-categories`: 2 argumentos, 1 si falla algo o la cobertura no pasa."""
+    if args.window_months < 1 or args.series < 1:
+        logger.error("Hacen falta --window-months >= 1 y --series >= 1")
+        return 2
+    try:
+        first_start = pd.Timestamp(args.first_start, tz="UTC")
+    except ValueError as exc:
+        logger.error("--first-start no valido: %s", exc)
+        return 2
+    if pd.isna(first_start):
+        logger.error("--first-start no valido: %r", args.first_start)
+        return 2
+    options = {
+        "window_months": args.window_months,
+        "first_start": first_start,
+        "side": args.side,
+    }
+    try:
+        if args.check:
+            table = study_coverage(args.methods, n_series=args.series, **options)
+            write_coverage_table(table, window_months=args.window_months, out_dir=args.out_dir)
+            logger.info("Cobertura del intervalo:\n%s", table.to_string(index=False))
+            few = table[table["few"]]
+            for method in dict.fromkeys(few["method"]):
+                logger.error("%s: categoria con muy pocos datos, cobertura sin comprobar", method)
+            failed = table[table["passed"].map(lambda value: value is False)]
+            for row in failed.itertuples():
+                logger.error(
+                    "Los falsos de %s (%s, choque %.1f) pasan del %.0f %%: no se usa",
+                    row.measure,
+                    row.method,
+                    row.shock,
+                    MAX_FALSE_PCT,
+                )
+            return 1 if len(failed) or len(few) else 0
+        result = study_categories(args.methods, **options)
+        write_category_tables(result, window_months=args.window_months, out_dir=args.out_dir)
+    except (ValueError, OSError, MemoryError, ConfigError) as exc:
+        logger.error(
+            "Fallo la estabilidad por categoria: %s. Los grafos se generan con "
+            "`python -m miax.eval graph-windows --window-months %d`",
+            exc,
+            args.window_months,
+        )
+        return 1
+    logger.info("Contraste entre categorias:\n%s", result.contrast.to_string(index=False))
+    return 0
+
+
+def _run_stress_graphs(args: argparse.Namespace) -> int:
+    """Subcomando `stress-graphs`: 2 si los argumentos no valen, 1 si falla algun grafo."""
+    if args.jobs < 1 or args.splits < 1:
+        logger.error("Hacen falta --jobs >= 1 y --splits >= 1")
+        return 2
+    try:
+        table = build_stress_graphs(
+            args.methods,
+            n_splits=args.splits,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+            only=args.only,
+        )
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo la estimacion de los grafos de estres: %s", exc)
+        return 1
+    failed = int((table["error"] != "").sum())
+    logger.info(
+        "Grafos: %d de %d, %d reutilizados",
+        len(table) - failed,
+        len(table),
+        int(table["reused"].sum()),
+    )
+    return 1 if failed else 0
+
+
+def _run_stress_contrast(args: argparse.Namespace) -> int:
+    """Subcomando `stress-contrast`: 2 si los argumentos no valen, 1 si faltan grafos o falla."""
+    if args.splits < 2:
+        logger.error("Hace falta --splits >= 2")
+        return 2
+    try:
+        result = study_stress(args.methods, n_splits=args.splits, power_only=args.power)
+        write_stress_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error(
+            "Fallo el contraste de estres: %s. Los grafos se generan con "
+            "`python -m miax.eval stress-graphs`",
+            exc,
+        )
+        return 1
+    if args.power:
+        logger.info("Potencia:\n%s", result.power.to_string(index=False))
+        return 0
+    logger.info("Contraste:\n%s", result.contrast.to_string(index=False))
+    verdicts = result.contrast.loc[result.contrast["kind"] == "principal", "verdict"]
+    if verdicts.nunique() > 1:
+        logger.info("Los metodos discrepan en el veredicto")
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1160,6 +1626,13 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "coin-influence": _run_coin_influence,
     "embargo-study": _run_embargo_study,
     "scaling-study": _run_scaling_study,
+    "graph-windows": _run_graph_windows,
+    "stability-similarity": _run_stability_similarity,
+    "stability-persistence": _run_stability_persistence,
+    "stability-regimes": _run_stability_regimes,
+    "stability-categories": _run_stability_categories,
+    "stress-graphs": _run_stress_graphs,
+    "stress-contrast": _run_stress_contrast,
 }
 
 
