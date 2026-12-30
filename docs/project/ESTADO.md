@@ -10,7 +10,7 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-137 | `feature/MIAX-137` | 2026-12-28 | en curso |
+| Alonso | MIAX-098 | `feature/MIAX-098` | 2026-12-30 | en revisión |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
@@ -159,6 +159,12 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2026-12-30 · Alonso · MIAX-098
+- **Hecho:** `tests/unit/test_stability_cases.py` pasa por las medidas de la Épica 6 cuatro historias inventadas de 12 trimestres, con respuesta conocida: estable con un 10 % de ruido, inestable, con un núcleo fijo del 20 % y con cambio gradual. Cada medida responde lo que debe con las 5 semillas. No se toca `src/`.
+- **Ojo (097, 100 y memoria):** la curva de duración (`spell_survival`) solo cuenta relaciones **nuevas**. En la historia estable, entre el 42 y el 45 % de las nuevas pasa de una ventana, así que la regla de D-92 («más de la mitad dura una ventana») también saldría con un grafo estable. D-92 no cambia, pero no demuestra por sí sola que el grafo sea inestable: hay que leerla junto al exceso (D-91) y la retención. Nota en `docs/datos/estabilidad-grafo.md` §3.4.
+- **Comprobado:** la auditoría rompió las medidas a propósito y los tests cazan los fallos del exceso, la retención, las rachas y la tabla de frecuencias. No cubren el detalle de la curva de Kaplan-Meier, que ya se prueba a mano en `test_persistence.py`.
+- **Sin prueba de humo real:** el ticket no toca Binance ni datos reales.
 
 ### 2026-12-29 · Piettro · Guía para la tutoría (sin ticket)
 - **Hecho:** `docs/project/preguntas-tutor.md` desarrolla las seis preguntas del apartado «Para hablar con el tutor» del póster: qué se pregunta, qué hay decidido y medido (con su `D-xx`), opciones y qué se propone llevar. Solo documentación; no cambia código ni decisiones.

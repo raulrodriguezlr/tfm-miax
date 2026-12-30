@@ -190,6 +190,7 @@ Las parejas constantes tienen sentido económico: la cadena y una aplicación su
 - **En correlación, la poda también mata relaciones:** cada moneda guarda como mucho 8 de entrada, y una puede salir solo porque otra la adelanta.
 - Las ventanas del recuento por pareja se solapan (avanzan de mes en mes): 30 de 30 ventanas son unos 2 años y medio de datos, no 30 pruebas independientes. El azar de esa tabla es el uniforme, el menos exigente.
 - La curva de duración supone que las monedas que salen de la lista no son especiales. No es del todo cierto: salen las que pierden volumen.
+- **La curva de duración solo cuenta relaciones nuevas.** Las que ya están en la primera ventana no entran, y entre las nuevas pesan el ruido y las que faltan una ventana y reaparecen. En una serie inventada estable, con un 10 % de ruido por ventana, menos de la mitad de las nuevas pasa de una ventana (entre el 42 y el 45 % con las semillas del test). Por eso «la relación típica dura una ventana» no demuestra por sí sola que el grafo sea inestable: se lee junto al exceso (§2) y la retención. Comprobado en `tests/unit/test_stability_cases.py` (MIAX-098).
 
 ### 3.5. Cómo se repite
 
