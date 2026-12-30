@@ -160,6 +160,11 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 
 ---
 
+### 2026-12-29 · Piettro · Guía para la tutoría (sin ticket)
+- **Hecho:** `docs/project/preguntas-tutor.md` desarrolla las seis preguntas del apartado «Para hablar con el tutor» del póster: qué se pregunta, qué hay decidido y medido (con su `D-xx`), opciones y qué se propone llevar. Solo documentación; no cambia código ni decisiones.
+- **Decisión:** ninguna `D-??`. Dos puntos son propuesta mía y no están decididos: medir el parecido entre el grafo de train de 12 meses y el del test antes de entrenar, y reportar la dispersión entre los 12 trimestres.
+- **Ojo:** las cifras salen de ESTADO y de `docs/datos/`; si cambian allí, hay que actualizar la guía. Al ser una rama sin ticket, el commit y el PR no llevan prefijo `MIAX-XXX`.
+- **Pendiente:** que el tutor confirme D-78 y lo que marca la guía como «conviene validarlo con el tutor».
 ### 2026-12-29 · Raúl · MIAX-096
 - **Hecho:** `python -m miax.eval stress-graphs` y `stress-contrast` comparan el grafo de las semanas agitadas con el de las tranquilas de cada año (2021 a 2025). Código en `src/miax/eval/split_graphs.py` (grafos con un subconjunto de semanas) y `src/miax/eval/stress_study.py`. Tablas `reports/tables/stress_*.csv`. Documento: `docs/datos/estabilidad-grafo.md` §6.
 - **Resultado: D-95.** No se ve que en las crisis cambie quién adelanta a quién: parecido 0,100 frente a 0,102 de las mitades al azar con PCMCI (p 0,41) y 0,211 frente a 0,207 con correlación (p 0,67). La prueba habría visto un cambio en el 25 % de las monedas el 98,6 % y el 100 % de las veces.
