@@ -11,7 +11,7 @@ import pyarrow
 import pytest
 
 from miax.utils.config import REPO_ROOT
-from miax.utils.io import read_parquet, resolve_repo_path, write_parquet
+from miax.utils.io import read_parquet, repo_relative, resolve_repo_path, write_parquet
 
 
 def make_basic_df() -> pd.DataFrame:
@@ -177,3 +177,15 @@ def test_failed_write_keeps_previous_file_and_no_tmp(tmp_path: Path) -> None:
     reread = read_parquet(path)
     pdt.assert_frame_equal(reread, good)
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+@pytest.mark.parametrize("parts", [("a.parquet",), ("data", "processed", "a.parquet")])
+def test_repo_relative_inside_repo_is_posix(parts: tuple[str, ...]) -> None:
+    """Dentro del repo sale relativa a la raiz y con barras de posix."""
+    assert repo_relative(REPO_ROOT.joinpath(*parts)) == "/".join(parts)
+
+
+def test_repo_relative_outside_repo_is_untouched(tmp_path: Path) -> None:
+    """Fuera del repo se devuelve tal cual."""
+    path = tmp_path / "a.parquet"
+    assert repo_relative(path) == str(path)

@@ -31,6 +31,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 ### Añadido · Épica 4 (grafo de lead-lag, cierre)
 - Comprobado que dividir cada movimiento por la volatilidad de la última hora aguanta los saltos bruscos (`python -m miax.eval scaling-study`): en 2022, también en las semanas de LUNA y FTX, no salen relaciones falsas de más y el grafo casi no cambia con ventanas más cortas (MIAX-236)
 
+### Añadido · Épica 7 (baselines predictivos)
+- Modelo de referencia más simple, que predice siempre cero (`python -m miax.models martingale`), y el recorrido por los 12 trimestres que usarán todos los modelos para predecir y guardar igual (MIAX-103)
+
 ### Añadido · Épica 9 (validación sin fuga)
 - Grafo de correlación a 1 minuto de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y con un control que mide si salen relaciones donde no debería haberlas (`python -m miax.graph correlation-folds`); pasa en los 12 (MIAX-137)
 - Cada modelo recibe el grafo de su trimestre (`load_dataset_graph`), y se para con un error si es de otro trimestre, se estimó con otras fechas o no lleva las mismas monedas en el mismo orden (MIAX-137)

@@ -56,7 +56,7 @@ for batch in iter_batches(dataset, "train", lookback=12, batch_size=256, shuffle
 
 target = target_frame(dataset, "test")
 y_pred = pd.DataFrame(0.0, index=target.index, columns=target.columns)
-table = build_predictions(y_pred, target, fold=dataset.fold, model="martingale", horizon="5m")
+table = build_predictions(y_pred, target, fold=dataset.fold, model="mi_modelo", horizon="5m")
 ```
 
 - **`lookback`** es cuántas barras hacia atrás ve el modelo. Las primeras horas del test miran a los últimos datos del entrenamiento, que son pasado.
@@ -84,6 +84,8 @@ table = build_predictions(y_pred, target, fold=dataset.fold, model="martingale",
 ## 5. Recorrer los 12 trimestres (MIAX-131)
 
 *Walk-forward* es entrenar con un año, probar en el trimestre siguiente, avanzar un trimestre y repetir. Así se imita lo que pasaría de verdad: siempre se predice el futuro con datos del pasado. Son 12 pruebas, de 2023T1 a 2025T4 (D-37).
+
+Para evaluar un modelo se usa `run_walk_forward` ([contrato-prediccion.md](contrato-prediccion.md), §5), que hace este recorrido y guarda las predicciones. El bucle a mano solo hace falta para casos especiales.
 
 ```python
 from miax.models import iter_batches, walk_forward
@@ -113,11 +115,13 @@ Cada trimestre se parte en tres tramos, siempre en este orden:
 - **La validación sale algo optimista**: el factor de mercado se ajusta con los 12 meses, validación incluida. No afecta al test.
 - **2026 está bajo llave.** Se reserva para la evaluación final (MIAX-218), y pedir un fold que lo toque da error si no se escribe `allow_holdout=True`. El candado está en `load_fold_dataset`, la puerta por la que pasan todos los modelos.
 
-Comprobado con los 12 trimestres reales, guardando la predicción «siempre 0» de cada uno y juntando después las tablas:
+Comprobado con los 12 trimestres reales, con las predicciones de la martingala (`python -m miax.models martingale`, MIAX-103):
 
 | Horizonte | Horas de prueba | Filas | Respuestas vacías | Disco |
 |---|---|---|---|---|
+| 1 min | 1.578.228 | 59.174.910 | 3,1 % | 496 MB |
 | 5 min | 315.636 | 11.834.622 | 4,5 % | 98 MB |
+| 15 min | 105.204 | 3.944.574 | 5,1 % | 35 MB |
 | 1 h | 26.292 | 985.806 | 5,3 % | 10 MB |
 
 - Las horas cubren 2023, 2024 y 2025 sin huecos ni repeticiones. Falta una sola barra por trimestre, la última, cuya respuesta ya cae en el siguiente.
