@@ -286,28 +286,28 @@ def test_graph_measures() -> None:
 def test_low_p_by_hand() -> None:
     """`(1 + #{T0 <= T}) / (N + 1)` a una cola, empates incluidos."""
     null = np.array([0.1, 0.2, 0.3, 0.4])
-    assert ss._low_p(0.0, null) == pytest.approx(1 / 5)
-    assert ss._low_p(0.2, null) == pytest.approx(3 / 5)
-    assert ss._low_p(0.9, null) == pytest.approx(1.0)
-    assert np.isnan(ss._low_p(np.nan, null))
-    assert np.isnan(ss._low_p(0.1, np.array([0.1, np.nan])))
+    assert ss.low_p(0.0, null) == pytest.approx(1 / 5)
+    assert ss.low_p(0.2, null) == pytest.approx(3 / 5)
+    assert ss.low_p(0.9, null) == pytest.approx(1.0)
+    assert np.isnan(ss.low_p(np.nan, null))
+    assert np.isnan(ss.low_p(0.1, np.array([0.1, np.nan])))
 
 
 def test_null_means() -> None:
     """Media entre annos de un reparto al azar por anno; determinista y sin `NaN`."""
     values = np.array([[1.0, 1.0], [3.0, np.nan]])
-    draws = ss._null_means(values, n_combos=50, rng=np.random.default_rng(SEED))
+    draws = ss.null_means(values, n_combos=50, rng=np.random.default_rng(SEED))
     np.testing.assert_array_equal(draws, np.full(50, 2.0))
-    flipped = ss._null_means(values, n_combos=500, rng=np.random.default_rng(SEED), flip=True)
+    flipped = ss.null_means(values, n_combos=500, rng=np.random.default_rng(SEED), flip=True)
     assert set(flipped.tolist()) == {-2.0, -1.0, 1.0, 2.0}
     empty = np.array([[1.0, 1.0], [np.nan, np.nan]])
-    assert np.isnan(ss._null_means(empty, n_combos=5, rng=np.random.default_rng(SEED))).all()
+    assert np.isnan(ss.null_means(empty, n_combos=5, rng=np.random.default_rng(SEED))).all()
 
 
 def test_null_means_warns_non_finite(logs: pytest.LogCaptureFixture) -> None:
     """Los repartos sin medida se avisan con los finitos de cada anno."""
     values = np.array([[1.0, 1.0], [3.0, np.nan]])
-    ss._null_means(values, n_combos=5, rng=np.random.default_rng(SEED), label="x")
+    ss.null_means(values, n_combos=5, rng=np.random.default_rng(SEED), label="x")
     assert "Azar de x con NaN" in logs.text and "[2, 1] de 2" in logs.text
 
 
@@ -333,8 +333,8 @@ def test_verdict_limits(p: float, detected: float, expected: str) -> None:
 def test_swap_coins_permutes_edges_only_among_coins(pairs: dict) -> None:
     """El cambio plantado conserva el numero de aristas y es determinista."""
     a, b = pairs[2021][0]
-    swapped = ss._swap_coins(a, b, 0.5, np.random.default_rng(SEED))
-    again = ss._swap_coins(a, b, 0.5, np.random.default_rng(SEED))
+    swapped = ss.swap_coins(a, b, 0.5, np.random.default_rng(SEED))
+    again = ss.swap_coins(a, b, 0.5, np.random.default_rng(SEED))
     assert (swapped.lag > 0).sum() == (b.lag > 0).sum()
     assert not np.array_equal(swapped.lag, b.lag)
     np.testing.assert_array_equal(swapped.lag, again.lag)
@@ -563,7 +563,7 @@ def stored(tmp_path_factory: pytest.TempPathFactory) -> Path:
         splits = ss.random_splits(weeks.stress, weeks.calm, n_splits=N_SPLITS)
         for method in METHODS:
             for i, halves in enumerate(splits):
-                for name, blocks in zip(ss._split_names(i), halves, strict=True):
+                for name, blocks in zip(ss.split_names(i), halves, strict=True):
                     _save(root, method, name, weeks, blocks, _noisy(base, rng))
             _save(root, method, "stress", weeks, weeks.stress, _map(rng))
             _save(root, method, "calm", weeks, weeks.calm, _map(rng))
