@@ -4,8 +4,8 @@ Subcomandos: `beta-study`, `idio-signal`, `loo-factor`, `market-lag`, `factor-se
 `prune-study`, `epps-control`, `raw-graph`, `raw-vs-residual`, `network-metrics`,
 `pcmci-vs-corr`, `indirect-edges`, `pcmci-timing`, `liquidity-control`, `coin-influence`,
 `embargo-study`, `scaling-study`, `graph-windows`, `stability-similarity`,
-`stability-persistence`, `stability-regimes`, `stability-categories`, `stress-graphs` y
-`stress-contrast`.
+`stability-persistence`, `stability-regimes`, `stability-categories`, `stress-graphs`,
+`stress-contrast`, `quarter-graphs` y `stability-metric`.
 """
 
 from __future__ import annotations
@@ -101,6 +101,20 @@ from miax.eval.scaling_study import (
     WINDOWS as SCALING_WINDOWS,
 )
 from miax.eval.split_graphs import DEFAULT_JOBS
+from miax.eval.stability_metric import (
+    DEFAULT_N_REPS as METRIC_N_REPS,
+)
+from miax.eval.stability_metric import (
+    DEFAULT_N_SPLITS as METRIC_N_SPLITS,
+)
+from miax.eval.stability_metric import (
+    MIN_COVERAGE as METRIC_MIN_COVERAGE,
+)
+from miax.eval.stability_metric import (
+    build_quarter_graphs,
+    study_metric,
+    write_metric_tables,
+)
 from miax.eval.stability_study import (
     calibrate_breaks,
     calibration_passes,
@@ -810,6 +824,54 @@ def _build_parser() -> argparse.ArgumentParser:
         "--power", action="store_true", help="Solo la potencia; lee solo los repartos al azar."
     )
     contrast.add_argument(
+        "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
+    )
+    quarters = subparsers.add_parser(
+        "quarter-graphs",
+        description="Estima los grafos de mitades seguidas e intercaladas (MIAX-097).",
+    )
+    metric = subparsers.add_parser(
+        "stability-metric",
+        description="Calcula la metrica de estabilidad con los grafos guardados (MIAX-097).",
+    )
+    for halves in (quarters, metric):
+        halves.add_argument(
+            "--methods",
+            nargs="+",
+            default=list(WINDOW_METHODS),
+            choices=list(WINDOW_METHODS),
+            help="Metodos del grafo (por defecto pcmci y lead_lag).",
+        )
+        halves.add_argument(
+            "--splits",
+            type=int,
+            default=METRIC_N_SPLITS,
+            help=f"Repartos intercalados por tramo (por defecto {METRIC_N_SPLITS}).",
+        )
+    quarters.add_argument(
+        "--jobs",
+        type=int,
+        default=DEFAULT_JOBS,
+        help=f"Procesos a la vez (por defecto {DEFAULT_JOBS}).",
+    )
+    quarters.add_argument("--rebuild", action="store_true", help="Reestima los ya guardados.")
+    quarters.add_argument(
+        "--only",
+        choices=["interleaved", "consecutive"],
+        help="Solo los repartos intercalados o solo las mitades seguidas.",
+    )
+    metric.add_argument(
+        "--check",
+        action="store_true",
+        help="Solo comprueba la metrica con los intercalados; sale con 1 si no cumple.",
+    )
+    metric.add_argument(
+        "--reps",
+        type=int,
+        default=METRIC_N_REPS,
+        help=f"Repeticiones con --check (por defecto {METRIC_N_REPS}).",
+    )
+    metric.add_argument(
         "--out-dir", default=TABLES_DIR, help="Carpeta de las tablas (por defecto reports/tables)."
     )
     return parser
@@ -1607,6 +1669,63 @@ def _run_stress_contrast(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_quarter_graphs(args: argparse.Namespace) -> int:
+    """Subcomando `quarter-graphs`: 2 si los argumentos no valen, 1 si falla algun grafo."""
+    if args.jobs < 1 or args.splits < 1:
+        logger.error("Hacen falta --jobs >= 1 y --splits >= 1")
+        return 2
+    try:
+        table = build_quarter_graphs(
+            args.methods,
+            n_splits=args.splits,
+            jobs=args.jobs,
+            rebuild=args.rebuild,
+            only=args.only,
+        )
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error("Fallo la estimacion de los grafos por mitades: %s", exc)
+        return 1
+    failed = int((table["error"] != "").sum())
+    logger.info(
+        "Grafos: %d de %d, %d reutilizados",
+        len(table) - failed,
+        len(table),
+        int(table["reused"].sum()),
+    )
+    return 1 if failed else 0
+
+
+def _run_stability_metric(args: argparse.Namespace) -> int:
+    """Subcomando `stability-metric`: 2 argumentos, 1 si falta algo o la cobertura no pasa."""
+    if args.splits < 2 or args.reps < 1:
+        logger.error("Hacen falta --splits >= 2 y --reps >= 1")
+        return 2
+    try:
+        result = study_metric(
+            args.methods, n_splits=args.splits, check=args.check, n_reps=args.reps
+        )
+        write_metric_tables(result, out_dir=args.out_dir)
+    except (ValueError, RuntimeError, OSError, MemoryError, ConfigError) as exc:
+        logger.error(
+            "Fallo la metrica de estabilidad: %s. Los grafos se generan con "
+            "`python -m miax.eval quarter-graphs`",
+            exc,
+        )
+        return 1
+    if args.check:
+        logger.info("Comprobacion:\n%s", result.check.to_string(index=False))
+        coverage = result.check.loc[result.check["share"] == 0, "coverage"]
+        if not (coverage >= METRIC_MIN_COVERAGE).all():
+            logger.error("La cobertura del intervalo no llega al %.0f %%", METRIC_MIN_COVERAGE)
+            return 1
+        return 0
+    logger.info("Metrica:\n%s", result.metric.to_string(index=False))
+    verdicts = result.metric.loc[result.metric["kind"] == "principal", "verdict"]
+    if verdicts.nunique() > 1:
+        logger.info("Los metodos discrepan en el veredicto")
+    return 0
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "beta-study": _run_beta_study,
@@ -1633,6 +1752,8 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "stability-categories": _run_stability_categories,
     "stress-graphs": _run_stress_graphs,
     "stress-contrast": _run_stress_contrast,
+    "quarter-graphs": _run_quarter_graphs,
+    "stability-metric": _run_stability_metric,
 }
 
 

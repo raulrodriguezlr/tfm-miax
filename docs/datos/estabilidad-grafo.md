@@ -438,3 +438,95 @@ python -m miax.eval stress-contrast               # contraste
 ```
 
 Los grafos al azar tardan casi 4 horas con 2 procesos. Por defecto se usan 6, que necesitan unos 20 GB de memoria libres. Si se corta, al repetir se reutiliza lo hecho. Tras resincronizar la caché de velas hay que añadir `--rebuild`. Tablas en `reports/tables/`: `stress_weeks.csv` (cada semana y su grupo), `stress_contrast.csv`, `stress_years.csv`, `stress_edges.csv` y `stress_power.csv`.
+
+## 7. ¿Cuánto es ruido y cuánto cambia el mercado? (MIAX-097)
+
+**Respuesta corta: en PCMCI casi toda la falta de parecido entre trimestres es ruido de estimar con pocos datos (`S = 0,81`, margen `0,63` a `1,08`); en correlación se pierde cerca de la mitad de lo repetible (`S = 0,50`, margen `0,36` a `0,66`).** Con los dos métodos hay además un desgaste real en el tiempo que se distingue del puro ruido (`p = 0,012` y `p = 0,0001`).
+
+### 7.1. Cómo se separan las dos causas
+
+En la §2 vimos que dos trimestres seguidos se parecen poco (`0,09` y `0,12`), pero ahí iban mezcladas dos cosas: que cada grafo de 12 semanas sale ruidoso y que el mercado cambia de un trimestre al siguiente.
+
+Para separarlas se toman los **9 semestres sin solape** entre julio de 2021 y diciembre de 2025 (24 semanas enteras cada uno; 2026 no se lee) y cada semestre se parte en dos mitades de 12 semanas de dos maneras:
+
+| Mitades | Qué compara | Qué incluye su diferencia |
+|---|---|---|
+| **Seguidas (`A`)** | Las 12 primeras semanas frente a las 12 últimas | Ruido de estimación **y** cambio en el tiempo |
+| **Intercaladas (`R`)** | De cada dos semanas seguidas, una a cada lado a cara o cruz (6 repartos por semestre) | **Solo ruido de estimación** (ambas mitades cubren los mismos 6 meses) |
+
+El número para la memoria es el cociente entre los dos parecidos medios (exceso de Jaccard sobre el azar):
+
+$$S = \frac{A}{R}$$
+
+- `S` cerca de `1`: dos trimestres seguidos se parecen casi tanto como dos mitades contemporáneas; la falta de parecido de la §2 era sobre todo **ruido**.
+- `S` cerca de `0`: aunque dentro del semestre haya estructura repetible (`R > 0`), de un trimestre al siguiente desaparece; el mapa **cambia de verdad**.
+
+El margen de error al 95 % de `S` se calcula entre los 9 semestres con el intervalo de Fieller emparejado, y el valor `p` (a una cola, `A < R`) sorteando en cada semestre entre el reparto seguido y sus 6 intercalados.
+
+### 7.2. Regla fijada antes de mirar y comprobación previa
+
+1. **Puerta previa solo con los intercalados** (`--check`, sin leer ningún grafo de semanas seguidas): en cada semestre uno de los 6 repartos intercalados hace el papel de seguidas (`S` verdadero `= 1`). Se exige que el intervalo al 95 % cubra `1` al menos el **90 %** de las veces en 1.000 repeticiones; si no llega, no se interpreta la métrica.
+2. **Lectura de `S`** (si `R` tiene su extremo inferior por encima de `0,02` y hay al menos 5 tramos):
+   - Margen entero por encima de `0,5`: **se mantiene más de la mitad de lo repetible**.
+   - Margen entero por debajo de `0,5`: **se pierde más de la mitad**.
+   - El margen cruza `0,5`: **no concluyente** respecto a ese corte.
+   - Si además `p <= 0,05`, **el cambio en el tiempo se distingue del ruido**.
+
+Resultado de la comprobación previa con los 216 grafos intercalados:
+
+| Método | Cambio plantado | Cobertura de `S = 1` | `S` medio | Ancho medio | Falsas alarmas / detección (`p <= 0,05`) |
+|---|---|---|---|---|---|
+| PCMCI | Ninguno | **96,2 %** | 1,00 | 0,38 | 4,7 % |
+| PCMCI | 25 % de monedas | — | 0,55 | 0,43 | 100 % |
+| PCMCI | 50 % de monedas | — | 0,24 | 0,34 | 100 % |
+| Correlación | Ninguno | **96,6 %** | 1,00 | 0,12 | 4,3 % |
+| Correlación | 25 % de monedas | — | 0,59 | 0,21 | 100 % |
+| Correlación | 50 % de monedas | — | 0,30 | 0,21 | 100 % |
+
+La cobertura supera el 90 % en ambos métodos y las falsas alarmas quedan por debajo del 5 %.
+
+### 7.3. Resultado a escala trimestral
+
+Media en los 9 semestres (julio de 2021 a diciembre de 2025):
+
+| Método y medida | Seguidas `A` (95 %) | Intercaladas `R` (95 %) | **`S = A / R` (95 %)** | `p` (`A < R`) | Lectura |
+|---|---|---|---|---|---|
+| **PCMCI** · exceso | 0,101 (0,072 a 0,131) | 0,125 (0,083 a 0,168) | **0,81 (0,63 a 1,08)** | **0,012** | **Se mantiene más de la mitad de lo repetible**, y el cambio se distingue del ruido |
+| PCMCI · exceso con grados | 0,091 (0,061 a 0,122) | 0,111 (0,068 a 0,154) | 0,83 (0,63 a 1,14) | 0,034 | Igual al descontar monedas activas |
+| **Correlación** · exceso | 0,117 (0,081 a 0,153) | 0,231 (0,194 a 0,269) | **0,50 (0,36 a 0,66)** | **0,0001** | **No concluyente** frente a 0,5 (cae en la mitad), y el cambio se distingue del ruido |
+| Correlación · exceso con grados | 0,065 (0,038 a 0,092) | 0,158 (0,122 a 0,193) | 0,41 (0,26 a 0,56) | 0,0001 | Cae más: parte de lo repetido eran las monedas activas |
+
+- **En PCMCI domina el ruido de muestra corta:** incluso sin paso del tiempo, dos mitades intercaladas de 12 semanas solo alcanzan un exceso `R = 0,125`. De ese techo repetible, pasar al trimestre siguiente conserva el **81 %** (`A = 0,101`), y se mantiene igual al controlar los grados (`83 %`). Hay deriva real (`A < R` en 7 de los 9 semestres, `p = 0,012`), pero moderada de un trimestre a otro.
+- **En correlación pesan tanto el ruido como el cambio temporal:** su techo contemporáneo es casi el doble (`R = 0,231`), pero de un trimestre al siguiente pierde la mitad (`A = 0,117`, `A < R` en los 9 semestres, `p = 0,0001`), y casi seis décimas al descontar los grados (`S = 0,41`).
+- **El recuento de relaciones no distorsiona `A` frente a `R`:** de media salen `42,8` y `50,3` relaciones en primera y segunda mitad frente a `42,7` en las intercaladas con PCMCI (`443` y `508` frente a `439`, antes de podar, en correlación; la subida de la segunda mitad viene sobre todo del último semestre de 2025).
+
+### 7.4. A un año vista y en los grafos de 12 meses del modelo
+
+Sin reestimar grafos nuevos, aprovechando los repartos al azar de la §6 (~4 meses de semanas repartidas por cada año) y los grafos causales de 12 meses de los folds del modelo (D-37):
+
+| Comparación a 1 año de distancia | PCMCI: exceso | PCMCI: razón sobre mismo año | Correlación: exceso | Correlación: razón sobre mismo año |
+|---|---|---|---|---|
+| Mitades anuales de la §6 (2021–2025) | 0,066 (mismo año: 0,100) | **0,66** (0,69 sin 2021–22) | 0,037 (mismo año: 0,211) | **0,18** (0,12 sin 2021–22) |
+| Ventanas de **3 meses** en fechas de fold (8 pares) | **0,043** (0,039 con grados) | — | — | — |
+| **Grafos de 12 meses del modelo** (8 pares sin solape) | **0,100** (0,088 con grados) | — | — | — |
+
+- **A un año vista la brecha entre métodos se abre:** PCMCI conserva cerca de dos tercios de su parecido intraanual (`0,66`), en línea con el núcleo persistente de la §3; la correlación conserva menos de una quinta parte (`0,18`, `0,13` con grados).
+- **Usar 12 meses en el modelo ayuda de verdad:** en las mismas 8 fechas de corte separadas un año (2023T1–2024T1 hasta 2024T4–2025T4), pasar de ventanas de 3 meses a los grafos de 12 meses que consume el modelo **más que duplica** el exceso de parecido (`0,043 → 0,100`, y `0,039 → 0,088` con grados) y eleva el número medio de relaciones causales detectadas (`32–58` → `82–139`).
+
+### 7.5. Qué se puede decir y qué no
+
+- **Número defendible para la memoria (MIAX-190):** «Al partir cada semestre en mitades seguidas (ruido más evolución) e intercaladas (solo ruido), el grafo causal PCMCI conserva entre un trimestre y el siguiente el **81 %** de su estructura repetible (`S = 0,81`, IC 95 % `0,63–1,08`, `p = 0,012`), mientras que el de correlación conserva el **50 %** (`S = 0,50`, IC 95 % `0,36–0,66`, `p = 0,0001`; `41 %` descontando grados). La baja similitud bruta entre trimestres (`0,09` y `0,12`) se debe, en PCMCI, mayoritariamente al ruido de estimar con 3 meses —lo que respalda entrenar los grafos del modelo con 12 meses, donde el parecido a un año vista más que se duplica (`0,043` a `0,100`)—, aunque existe una deriva temporal real en ambos métodos».
+- **Conservar el 81 % de lo repetible no significa que el grafo sea fijo ni denso:** el techo repetible `R` con 12 semanas es `0,125` en PCMCI, bajo en términos absolutos.
+- **El margen de error viene de solo 9 semestres** sin solape: por eso en PCMCI el intervalo es ancho (`0,38` de ancho medio en la comprobación) y en correlación no permite separar `0,50` de `0,5`.
+- Los pares de folds de 12 meses separados un año no se solapan con su pareja, pero los 8 pares entre sí avanzan trimestre a trimestre y comparten meses: su media es descriptiva, sin intervalo.
+
+### 7.6. Cómo se repite
+
+```bash
+python -m miax.eval quarter-graphs --only interleaved   # 216 grafos intercalados
+python -m miax.eval stability-metric --check            # cobertura y deteccion, sin leer seguidas
+python -m miax.eval quarter-graphs --only consecutive   # 36 grafos de mitades seguidas
+python -m miax.eval stability-metric                    # metrica S = A / R y tablas anuales
+```
+
+Unas 2 horas con 2 procesos (por defecto `--jobs 6`, que exige unos 20 GB libres; con poca memoria conviene `--jobs 1` o `2`). Los grafos se guardan en `data/processed/graphs/splits/quarters/` y se reutilizan si se interrumpe. Tablas en `reports/tables/`: `stability_metric_check.csv`, `stability_metric.csv`, `stability_metric_spans.csv` y `stability_metric_years.csv`.

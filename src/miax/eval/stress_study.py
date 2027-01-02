@@ -218,7 +218,7 @@ def year_weeks(
     return YearWeeks(end, months, returns_5m, volatility, stress, calm)
 
 
-def _split_names(index: int) -> tuple[str, str]:
+def split_names(index: int) -> tuple[str, str]:
     """Nombres de las dos mitades del reparto al azar `index`."""
     return f"r{index:02d}a", f"r{index:02d}b"
 
@@ -247,7 +247,7 @@ def build_stress_graphs(
             named.update(stress=weeks.stress, calm=weeks.calm)
         if only != "real":
             for i, halves in enumerate(random_splits(weeks.stress, weeks.calm, n_splits=n_splits)):
-                named.update(zip(_split_names(i), halves, strict=True))
+                named.update(zip(split_names(i), halves, strict=True))
         windows[weeks.end], splits[weeks.end] = weeks.months, named
         del weeks  # no retener los retornos de un anno mientras se estima
     return build_split_graphs(
@@ -287,7 +287,7 @@ def _warn_non_finite(values: np.ndarray, label: str) -> None:
         )
 
 
-def _null_means(
+def null_means(
     values: np.ndarray,
     *,
     n_combos: int,
@@ -313,14 +313,14 @@ def _null_means(
     return total.mean(axis=1)
 
 
-def _low_p(observed: float, null: np.ndarray) -> float:
+def low_p(observed: float, null: np.ndarray) -> float:
     """P a una cola: `(1 + #{T0 <= T}) / (N + 1)`."""
     if not np.isfinite(observed) or not np.isfinite(null).all():
         return float("nan")
     return float((1 + np.count_nonzero(null <= observed + 1e-12)) / (len(null) + 1))
 
 
-def _swap_coins(a: FoldGraph, b: FoldGraph, share: float, rng: np.random.Generator) -> FoldGraph:
+def swap_coins(a: FoldGraph, b: FoldGraph, share: float, rng: np.random.Generator) -> FoldGraph:
     """`b` con una parte `share` de las monedas comunes con `a` intercambiadas en un ciclo."""
     common = align_common(a, b)[0]
     n_coins = max(2, round(share * len(common)))
@@ -358,7 +358,7 @@ def planted_power(
         for _ in range(n_reps):
             chosen = rng.integers(n_splits, size=len(years))
             others = np.array([np.delete(row, i) for row, i in zip(plain, chosen, strict=True)])
-            null = _null_means(others, n_combos=n_combos, rng=rng)
+            null = null_means(others, n_combos=n_combos, rng=rng)
             values = []
             for k, (year, i) in enumerate(zip(years, chosen, strict=True)):
                 if share == 0:
@@ -367,9 +367,9 @@ def planted_power(
                 first, second = pairs[year][i]
                 if rng.integers(2):
                     first, second = second, first
-                swapped = _swap_coins(first, second, share, rng)
+                swapped = swap_coins(first, second, share, rng)
                 values.append(graph_similarity(first, swapped)[PRIMARY])
-            p = _low_p(float(np.mean(values)), null)
+            p = low_p(float(np.mean(values)), null)
             detected += bool(p <= alpha)
         pct = 100 * detected / n_reps
         if share == 0 and pct > MAX_FALSE_DETECTION:
@@ -424,8 +424,8 @@ def _contrast_rows(
     for measure, kind in ((PRIMARY, "principal"), (SENSITIVITY, "sensibilidad")):
         observed = float(np.mean([similar[y][measure] for y in years]))
         values = np.array([[r[measure] for r in random[y]] for y in years])
-        draws = _null_means(values, n_combos=n_combos, rng=rng, label=f"{method} {measure}")
-        p = _low_p(observed, draws)
+        draws = null_means(values, n_combos=n_combos, rng=rng, label=f"{method} {measure}")
+        p = low_p(observed, draws)
         mean = float(draws.mean())
         row = {
             **base,
@@ -445,7 +445,7 @@ def _contrast_rows(
         calm = np.array([measured[y][1][measure] for y in years])
         observed = float(np.mean(stress - calm))
         values = np.array([[a[measure] - b[measure] for a, b in halves[y]] for y in years])
-        draws = _null_means(
+        draws = null_means(
             values, n_combos=n_combos, rng=rng, flip=True, label=f"{method} {measure}"
         )
         p = np.nan
@@ -609,7 +609,7 @@ def study_stress(
                     method,
                     data.end,
                     data.months,
-                    _split_names(i),
+                    split_names(i),
                     halves[year][i],
                     frame,
                     root,

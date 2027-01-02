@@ -349,6 +349,12 @@ def _config_params(method: str) -> dict[str, object]:
     }
 
 
+def estimation_params(method: str) -> dict[str, object]:
+    """Escalares vigentes de la estimacion, sin los del montaje de la ventana."""
+    window = _window_params()
+    return {k: v for k, v in _config_params(method).items() if k not in window}
+
+
 def windows_dir(window_months: int = DEFAULT_WINDOW_MONTHS) -> str:
     """Carpeta de los grafos por ventana, distinta de la de los folds."""
     return f"{GRAPH_DIR}/windows-{window_months}m"
