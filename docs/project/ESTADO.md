@@ -10,11 +10,11 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-099 | `feature/MIAX-099` | 2026-12-30 | en revisión |
+| — | — | — | — | — |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.9` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.11` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`, MIAX-099 `.10`, MIAX-097 `.11`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -122,6 +122,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-94 | **Las relaciones que reciben las L1 no son más estables que las de las memecoins (MIAX-095):** desde abril de 2024 son menos estables, claro con PCMCI y más débil con correlación. No cambia nada del modelo. | Exceso de parecido sobre el azar entre trimestres: 0,065 frente a 0,137 en correlación y -0,002 frente a 0,132 en PCMCI. Regla fijada antes de mirar: la diferencia debe salir con dos márgenes de error, uno por monedas y otro por monedas y fechas. No se separa la categoría de la liquidez. Detalle en `docs/datos/estabilidad-grafo.md` §5. | MIAX-095 |
 | D-95 | **No se ve que el grafo cambie en las crisis (MIAX-096):** el de las semanas agitadas y el de las tranquilas de un mismo año se parecen tanto como dos mitades al azar, con los dos métodos. No se justifica un grafo aparte para periodos de crisis. | Regla fijada antes de mirar, con una prueba que detecta un cambio en el 25 % de las monedas al menos el 98,6 % de las veces. En estrés se detectan más relaciones, pero depende de 2025 y puede ser que solo se vean mejor. No descarta cambios menores ni de unas horas. Detalle en `docs/datos/estabilidad-grafo.md` §6. | MIAX-096 |
 | D-96 | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
+| D-97 | **Métrica agregada de estabilidad `S = A / R` (MIAX-097):** en los 9 semestres sin solape de jul-2021 a dic-2025 (24 semanas cada uno; 2026 no se lee), se divide el parecido de las mitades seguidas `A` (ruido más evolución) entre el de 6 repartos intercalados `R` (solo ruido), con intervalo de Fieller al 95 % y permutación por tramo. **En PCMCI se mantiene más de la mitad de lo repetible (`S = 0,81`, IC 95 % `0,63–1,08`, `p = 0,012`; `0,83` con grados)**, y en **correlación queda justo en la mitad, no concluyente frente a 0,5 (`S = 0,50`, IC 95 % `0,36–0,66`, `p = 0,0001`; `0,41` con grados)**; en ambos el cambio temporal se distingue del ruido. No cambia ningún parámetro del modelo y respalda usar 12 meses para estimar sus grafos. | Regla y puerta previa (`--check`: cobertura 96,2 % y 96,6 % ≥ 90 %) fijadas antes de ver los grafos seguidos. Explica D-91: el bajo parecido bruto entre trimestres (`A = 0,101` y `0,117`) viene en PCMCI sobre todo del ruido de 12 semanas (`R = 0,125`), y en los grafos reales de 12 meses de los folds D-37 el parecido a un año vista más que duplica el de ventanas de 3 meses (`0,100` frente a `0,043`). Detalle en `docs/datos/estabilidad-grafo.md` §7. | MIAX-097 |
 
 ---
 
@@ -159,6 +160,16 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2027-01-02 · Raúl · MIAX-097
+- **Hecho:** métrica agregada de estabilidad del grafo para la memoria (`src/miax/eval/stability_metric.py`, subcomandos `python -m miax.eval quarter-graphs` y `stability-metric`, 102 tests en `tests/unit/test_stability_metric.py`). Parte los 9 semestres sin solape (jul-2021 a dic-2025, 24 semanas cada uno) en mitades seguidas (`A`: ruido más evolución) y 6 repartos intercalados (`R`: solo ruido), calcula `S = A / R` con intervalo de Fieller al 95 % y contraste de permutación por semestre, y añade la comparación a 1 año con los grafos de la 096 y con los grafos causales de 12 meses de los folds D-37. Tablas `reports/tables/stability_metric*.csv` y documento `docs/datos/estabilidad-grafo.md` §7.
+- **Resultado: D-97.** Puerta previa solo con los 216 intercalados (`--check`): cobertura 96,2 % (PCMCI) y 96,6 % (correlación), falsas alarmas 4,7 % y 4,3 %, detección del 100 % desde el 25 % de monedas cambiadas. En los datos reales:
+  - **PCMCI:** `A = 0,101`, `R = 0,125`, **`S = 0,81` (`0,63–1,08`)**, `p = 0,012` (`S = 0,83` con grados) → **se mantiene más de la mitad de lo repetible, y el cambio en el tiempo se distingue del ruido**. Casi toda la falta de parecido entre trimestres (D-91) era ruido de estimar con 3 meses; en los grafos de 12 meses del modelo el parecido a un año vista más que duplica el de 3 meses (`0,100` frente a `0,043`).
+  - **Correlación:** `A = 0,117`, `R = 0,231`, **`S = 0,50` (`0,36–0,66`)**, `p = 0,0001` (`S = 0,41` con grados) → **no concluyente frente al corte de 0,5, y el cambio en el tiempo se distingue del ruido**; a un año vista conserva solo `0,18` de lo intraanual (`0,66` en PCMCI).
+  - Contrastado con un cálculo independiente en numpy/scipy puros sobre los 252 `.npz`: coincide en 10 cifras significativas.
+- **Refactor de código cerrado (091 y 096, comportamiento idéntico):** `estimation_params` se expone en `graph_windows.py` y `null_means`, `swap_coins` y `split_names` pasan a ser públicas en `stress_study.py` para no duplicarlas.
+- **Ojo (MIAX-100 y memoria):** queda lista toda la evidencia de la Épica 6 para cerrar el cuaderno `MIAX-100` (única tarjeta pendiente para `v0.7.0`). Los 252 grafos viven en `data/processed/graphs/splits/quarters/` (ignorados por git).
+- **Integrado sin PR**, por decisión de Raúl.
 
 ### 2026-12-30 · Alonso · MIAX-099
 - **Hecho:** `python -m miax.viz graph-evolution` (`src/miax/viz/graph_evolution.py`) pinta la figura de memoria de la evolución del grafo: cinco grafos de PCMCI con lo que se repite y lo que no, el parecido con tres meses antes y el núcleo que persiste. Solo lee los grafos de MIAX-091; no estima nada. No se tocan `graph/` ni `eval/`.
