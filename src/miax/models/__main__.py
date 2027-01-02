@@ -1,6 +1,6 @@
 """CLI de los modelos: un subcomando por modelo.
 
-Subcomandos: `martingale`.
+Subcomandos: `martingale` y `ar`.
 """
 
 from __future__ import annotations
@@ -8,7 +8,9 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable
+from functools import partial
 
+from miax.models.ar import AR, predict_ar
 from miax.models.martingale import MARTINGALE, predict_martingale
 from miax.models.runner import Predictor, check_run, run_walk_forward
 from miax.models.task import HORIZONS
@@ -19,8 +21,18 @@ from miax.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def _add_model_parser(subparsers: argparse._SubParsersAction, name: str, description: str) -> None:
-    """Anade el subcomando de un modelo, con los argumentos comunes."""
+def _positive_int(text: str) -> int:
+    """Entero >= 1 para argparse."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"debe ser un entero >= 1: {value}")
+    return value
+
+
+def _add_model_parser(
+    subparsers: argparse._SubParsersAction, name: str, description: str
+) -> argparse.ArgumentParser:
+    """Anade el subcomando de un modelo, con los argumentos comunes, y lo devuelve."""
     parser = subparsers.add_parser(name, description=description)
     parser.add_argument(
         "--horizons",
@@ -38,6 +50,7 @@ def _add_model_parser(subparsers: argparse._SubParsersAction, name: str, descrip
             "(por defecto 2023T1 a 2025T4)."
         ),
     )
+    return parser
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -45,6 +58,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m miax.models")
     subparsers = parser.add_subparsers(dest="command", required=True)
     _add_model_parser(subparsers, MARTINGALE, "Predice siempre 0 y guarda las predicciones.")
+    ar = _add_model_parser(subparsers, AR, "Ajusta un AR(p) por moneda y guarda las predicciones.")
+    ar.add_argument(
+        "--order",
+        type=_positive_int,
+        default=5,
+        help="Retardos p del modelo (por defecto 5).",
+    )
     return parser
 
 
@@ -78,9 +98,17 @@ def _run_martingale(args: argparse.Namespace) -> int:
     return _run_model(args, predict_martingale, MARTINGALE, features=("residual",))
 
 
+def _run_ar(args: argparse.Namespace) -> int:
+    """Subcomando `ar`."""
+    # Solo usa el residuo: las demas features no se cargan.
+    predict = partial(predict_ar, order=args.order)
+    return _run_model(args, predict, AR, features=("residual",))
+
+
 # Registro de subcomandos: uno nuevo es una entrada mas (y su parser en `_build_parser`).
 _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     MARTINGALE: _run_martingale,
+    AR: _run_ar,
 }
 
 

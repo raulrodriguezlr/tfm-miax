@@ -10,7 +10,7 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| Piettro | MIAX-104 | `feature/MIAX-104` | 2027-01-02 | en revisión |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
@@ -124,6 +124,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-96 | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
 | D-97 | **Todos los modelos se evalúan con `run_walk_forward` (MIAX-103, concreta D-78):** cada modelo solo aporta una función `predict(split)`; el recorrido por los 12 trimestres, la respuesta, la tabla y el guardado son los mismos para todos. Cada modelo es un subcomando de `python -m miax.models`. | Si cada baseline escribiera su propio bucle, acabarían comparándose sobre filas distintas. Detalle en `docs/datos/contrato-prediccion.md`, §5. | MIAX-103 |
 | D-98 | **Métrica agregada de estabilidad `S = A / R` (MIAX-097):** en los 9 semestres sin solape de jul-2021 a dic-2025 (24 semanas cada uno; 2026 no se lee), se divide el parecido de las mitades seguidas `A` (ruido más evolución) entre el de 6 repartos intercalados `R` (solo ruido), con intervalo de Fieller al 95 % y permutación por tramo. **En PCMCI se mantiene más de la mitad de lo repetible (`S = 0,81`, IC 95 % `0,63–1,08`, `p = 0,012`; `0,83` con grados)**, y en **correlación queda justo en la mitad, no concluyente frente a 0,5 (`S = 0,50`, IC 95 % `0,36–0,66`, `p = 0,0001`; `0,41` con grados)**; en ambos el cambio temporal se distingue del ruido. No cambia ningún parámetro del modelo y respalda usar 12 meses para estimar sus grafos. | Regla y puerta previa (`--check`: cobertura 96,2 % y 96,6 % ≥ 90 %) fijadas antes de ver los grafos seguidos. Explica D-91: el bajo parecido bruto entre trimestres (`A = 0,101` y `0,117`) viene en PCMCI sobre todo del ruido de 12 semanas (`R = 0,125`), y en los grafos reales de 12 meses de los folds D-37 el parecido a un año vista más que duplica el de ventanas de 3 meses (`0,100` frente a `0,043`). Detalle en `docs/datos/estabilidad-grafo.md` §7. | MIAX-097 |
+| D-?? | **AR(p) por activo (MIAX-104):** un modelo por moneda, trimestre y horizonte, con constante y solo su propio `residual`, por mínimos cuadrados con numpy. Se ajusta con las horas de ajuste y validación juntas (los 12 meses), porque no hay parada temprana. Huecos de las entradas a 0 (D-79); filas sin respuesta, fuera. Menos de 1.000 filas útiles o sin varianza: `y_pred` vacío y aviso. `p = 5` por defecto. | Es el baseline lineal sin retardos de otras monedas: solo entran a través del factor (media de todas las monedas) que se quita para calcular `residual`. El `p` no va en la tabla ni en la ruta, así que otro `--order` sobrescribe; elegirlo con un criterio es la MIAX-105. | MIAX-104 |
 
 ---
 
@@ -161,6 +162,14 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2027-01-02 · Piettro · MIAX-104
+- **Hecho:** el AR(p) por activo, `predict_ar` en `src/miax/models/ar.py`, con la CLI `python -m miax.models ar [--order 5]`. Deja las predicciones en `data/processed/predictions/ar/`.
+- **Decisión:** una `D-??`, ajuste del AR (ver §2).
+- **Comprobado con datos reales (por Alonso, porque la sesión de Piettro en la nube no tiene caché y Binance la bloquea):** 2025T1, 39 monedas, todas con predicción. MAE del AR frente a la martingala: 0,0013574 y 0,0013592 a 5 min; 0,0045270 y 0,0045218 a 1 h. Recalculado aparte con pandas: mismas predicciones. Es un solo trimestre, no una conclusión.
+- **Ojo:** repetir con otro `--order` sobrescribe las predicciones de `ar`.
+- **Pendiente:** elegir `p` por criterio de información (MIAX-105).
+- **Además:** §1: fila de la 104. La D-97 (MIAX-103) y el snapshot ya los puso la 097.
 
 ### 2027-01-02 · Raúl · MIAX-097
 - **Hecho:** métrica agregada de estabilidad del grafo para la memoria (`src/miax/eval/stability_metric.py`, subcomandos `python -m miax.eval quarter-graphs` y `stability-metric`, 102 tests en `tests/unit/test_stability_metric.py`). Parte los 9 semestres sin solape (jul-2021 a dic-2025, 24 semanas cada uno) en mitades seguidas (`A`: ruido más evolución) y 6 repartos intercalados (`R`: solo ruido), calcula `S = A / R` con intervalo de Fieller al 95 % y contraste de permutación por semestre, y añade la comparación a 1 año con los grafos de la 096 y con los grafos causales de 12 meses de los folds D-37. Tablas `reports/tables/stability_metric*.csv` y documento `docs/datos/estabilidad-grafo.md` §7.

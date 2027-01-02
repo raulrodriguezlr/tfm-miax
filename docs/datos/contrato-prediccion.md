@@ -92,6 +92,15 @@ python -m miax.models martingale                                  # 4 horizontes
 python -m miax.models martingale --horizons 5m --tests 2025-01-01
 ```
 
+El AR(p) por activo (MIAX-104) predice cada moneda solo con sus `p` últimos residuos: `c + phi1·r(t) + ... + phip·r(t−p+1)`. Se ajusta por mínimos cuadrados, una vez por moneda y trimestre, con las horas de ajuste y validación (no hay parada temprana). Los huecos de las entradas van a 0 y las horas sin respuesta no entran en el ajuste. Una moneda con menos de 1.000 filas útiles o sin varianza queda con `y_pred` vacío y se avisa en el log.
+
+```bash
+python -m miax.models ar                                          # p = 5, 4 horizontes, 12 trimestres
+python -m miax.models ar --order 3 --horizons 5m --tests 2025-01-01
+```
+
+El `p` no se guarda en la tabla ni en la ruta: repetir con otro `--order` sobrescribe las predicciones de `ar`. Elegir `p` es la MIAX-105.
+
 `validate_predictions` se ejecuta al construir, al guardar y al cargar, y enumera todos los fallos a la vez: columnas y tipos, la rejilla exacta de horas, los bordes y, si hay varios modelos del mismo trimestre y horizonte, que tengan las mismas monedas y la misma respuesta. Al cargar se comprueba también que el fichero esté en la ruta que le toca. `to_wide` devuelve la tabla ancha (hora por moneda), que es lo que necesitan las métricas y la cartera.
 
 ## 6. Lo que un modelo no debe hacer
