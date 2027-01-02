@@ -33,6 +33,7 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ### Añadido · Épica 7 (baselines predictivos)
 - Modelo de referencia más simple, que predice siempre cero (`python -m miax.models martingale`), y el recorrido por los 12 trimestres que usarán todos los modelos para predecir y guardar igual (MIAX-103)
+- Modelo autorregresivo por moneda (`python -m miax.models ar`), que predice cada una solo con sus últimos movimientos propios, ajustado con los 12 meses anteriores al trimestre de prueba (MIAX-104)
 
 ### Añadido · Épica 9 (validación sin fuga)
 - Grafo de correlación a 1 minuto de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y con un control que mide si salen relaciones donde no debería haberlas (`python -m miax.graph correlation-folds`); pasa en los 12 (MIAX-137)

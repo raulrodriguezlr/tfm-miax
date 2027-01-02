@@ -1,5 +1,6 @@
 """GNN temporal y baselines."""
 
+from miax.models.ar import AR, predict_ar
 from miax.models.dataset import (
     FEATURES,
     Batch,
@@ -30,6 +31,7 @@ from miax.models.task import (
 )
 
 __all__ = [
+    "AR",
     "ECONOMIC_HORIZONS",
     "FEATURES",
     "GRAPH_FOR_HORIZON",
@@ -51,6 +53,7 @@ __all__ = [
     "load_dataset_graph",
     "load_fold_dataset",
     "load_predictions",
+    "predict_ar",
     "predict_martingale",
     "prediction_path",
     "run_walk_forward",

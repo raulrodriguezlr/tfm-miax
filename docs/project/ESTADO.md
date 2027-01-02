@@ -10,11 +10,11 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-103 | `feature/MIAX-103` | 2027-01-01 | en revisión |
+| Piettro | MIAX-104 | `feature/MIAX-104` | 2027-01-02 | en revisión |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.10` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`, MIAX-099 `.10`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.11` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`, MIAX-099 `.10`, MIAX-103 `.11`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -122,7 +122,8 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-94 | **Las relaciones que reciben las L1 no son más estables que las de las memecoins (MIAX-095):** desde abril de 2024 son menos estables, claro con PCMCI y más débil con correlación. No cambia nada del modelo. | Exceso de parecido sobre el azar entre trimestres: 0,065 frente a 0,137 en correlación y -0,002 frente a 0,132 en PCMCI. Regla fijada antes de mirar: la diferencia debe salir con dos márgenes de error, uno por monedas y otro por monedas y fechas. No se separa la categoría de la liquidez. Detalle en `docs/datos/estabilidad-grafo.md` §5. | MIAX-095 |
 | D-95 | **No se ve que el grafo cambie en las crisis (MIAX-096):** el de las semanas agitadas y el de las tranquilas de un mismo año se parecen tanto como dos mitades al azar, con los dos métodos. No se justifica un grafo aparte para periodos de crisis. | Regla fijada antes de mirar, con una prueba que detecta un cambio en el 25 % de las monedas al menos el 98,6 % de las veces. En estrés se detectan más relaciones, pero depende de 2025 y puede ser que solo se vean mejor. No descarta cambios menores ni de unas horas. Detalle en `docs/datos/estabilidad-grafo.md` §6. | MIAX-096 |
 | D-96 | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
-| D-?? | **Todos los modelos se evalúan con `run_walk_forward` (MIAX-103, concreta D-78):** cada modelo solo aporta una función `predict(split)`; el recorrido por los 12 trimestres, la respuesta, la tabla y el guardado son los mismos para todos. Cada modelo es un subcomando de `python -m miax.models`. | Si cada baseline escribiera su propio bucle, acabarían comparándose sobre filas distintas. Detalle en `docs/datos/contrato-prediccion.md`, §5. | MIAX-103 |
+| D-97 | **Todos los modelos se evalúan con `run_walk_forward` (MIAX-103, concreta D-78):** cada modelo solo aporta una función `predict(split)`; el recorrido por los 12 trimestres, la respuesta, la tabla y el guardado son los mismos para todos. Cada modelo es un subcomando de `python -m miax.models`. | Si cada baseline escribiera su propio bucle, acabarían comparándose sobre filas distintas. Detalle en `docs/datos/contrato-prediccion.md`, §5. | MIAX-103 |
+| D-?? | **AR(p) por activo (MIAX-104):** un modelo por moneda, trimestre y horizonte, con constante y solo su propio `residual`, por mínimos cuadrados con numpy. Se ajusta con las horas de ajuste y validación juntas (los 12 meses), porque no hay parada temprana. Huecos de las entradas a 0 (D-79); filas sin respuesta, fuera. Menos de 1.000 filas útiles o sin varianza: `y_pred` vacío y aviso. `p = 5` por defecto. | Es el baseline lineal sin retardos de otras monedas: solo entran a través del factor (media de todas las monedas) que se quita para calcular `residual`. El `p` no va en la tabla ni en la ruta, así que otro `--order` sobrescribe; elegirlo con un criterio es la MIAX-105. | MIAX-104 |
 
 ---
 
@@ -160,6 +161,13 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2027-01-02 · Piettro · MIAX-104
+- **Hecho:** el AR(p) por activo, `predict_ar` en `src/miax/models/ar.py`, con la CLI `python -m miax.models ar [--order 5]`. Deja las predicciones en `data/processed/predictions/ar/`.
+- **Decisión:** una `D-??`, ajuste del AR (ver §2).
+- **Ojo:** repetir con otro `--order` sobrescribe las predicciones de `ar`.
+- **Pendiente:** elegir `p` por criterio de información (MIAX-105). La prueba de humo con datos reales (CLAUDE.md §6.4) está **PENDIENTE**: la sesión en la nube no tiene caché de velas y Binance responde 451 (restricción por ubicación), así que hay que correrla en la máquina de Piettro.
+- **Además:** numerada la `D-??` de MIAX-103 (PR #117) como D-97. §1: fila de la 103 (mergeada) sustituida y snapshot en `.11`.
 
 ### 2027-01-01 · Alonso · MIAX-103 (y cierre de la 102)
 - **Hecho:** la martingala (predecir siempre 0) y el recorrido común que usarán los demás modelos: `run_walk_forward` en `src/miax/models/runner.py`, con la CLI `python -m miax.models martingale`. Deja las predicciones en `data/processed/predictions/martingale/`.
