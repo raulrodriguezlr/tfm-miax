@@ -27,8 +27,8 @@ from miax.graph.prune import TRAIN_PRUNING, prune_edges
 from miax.graph.significance import Engine, Method, lead_lag_pvalues, placebo_calibration
 from miax.ingest.store import DEFAULT_BASE_DIR
 from miax.ingest.universe import load_universe
-from miax.utils.config import REPO_ROOT
 from miax.utils.folds import WALK_FORWARD_TESTS, check_holdout
+from miax.utils.io import repo_relative
 from miax.utils.logging import get_logger
 from miax.utils.parallel import run_bounded
 
@@ -310,11 +310,6 @@ def fold_starts(tests: Sequence[str], jobs: int) -> list[pd.Timestamp]:
     return sorted(dict.fromkeys(starts))
 
 
-def _relative(path: Path) -> str:
-    """Ruta relativa a la raiz del repo si cae dentro; si no, tal cual."""
-    return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else str(path)
-
-
 def _error_text(exc: BaseException) -> str:
     """Texto del error; nunca vacio, porque `error` vacio significa que el fold salio bien."""
     return str(exc) or type(exc).__name__
@@ -340,7 +335,7 @@ def _estimate_fold(
         density=graph.n_edges / (n * (n - 1)) if n >= 2 else 0.0,
         n_isolated=int(np.count_nonzero(~(linked.any(axis=0) | linked.any(axis=1)))),
         n_rows=graph.params["n_rows"],
-        path=_relative(path),
+        path=repo_relative(path),
     )
     if method == CAUSAL_METHOD:
         dropped = graph.params["dropped"]

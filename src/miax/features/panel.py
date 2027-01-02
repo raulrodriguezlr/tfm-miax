@@ -120,7 +120,8 @@ def build_panel(
     if interval != "1m":
         raise ValueError(
             f"build_panel solo admite 1m, no {interval!r}: las ventanas por defecto son en filas; "
-            "las features a 5/15/60 min son MIAX-102"
+            "las features a 5/15/60 min (MIAX-102) las monta miax.models.load_fold_dataset "
+            "a partir del panel de 1 min"
         )
     grid = build_time_grid(start_ms, end_ms, interval)
     n_out = len(grid)

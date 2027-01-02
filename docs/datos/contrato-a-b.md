@@ -116,7 +116,7 @@ Se ejecuta **automáticamente** al final de `build_panel` y de `load_panel`. Un 
 
 ## 9. Límites
 
-De momento **solo a 1 minuto**. Las features a 5, 15 y 60 minutos son MIAX-102, y entonces el contrato se amplía.
+El panel es **solo a 1 minuto**. Las entradas a 5, 15 y 60 minutos las calcula el dataset de los modelos a partir de él ([dataset-modelos.md](dataset-modelos.md)).
 
 ---
 

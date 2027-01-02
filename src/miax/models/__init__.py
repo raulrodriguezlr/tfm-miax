@@ -9,6 +9,8 @@ from miax.models.dataset import (
     target_frame,
 )
 from miax.models.graphs import check_graph_matches, load_dataset_graph
+from miax.models.martingale import MARTINGALE, predict_martingale
+from miax.models.runner import Predictor, run_walk_forward
 from miax.models.splits import FoldSplit, check_no_overlap, split_fold, walk_forward
 from miax.models.task import (
     ECONOMIC_HORIZONS,
@@ -32,12 +34,14 @@ __all__ = [
     "FEATURES",
     "GRAPH_FOR_HORIZON",
     "HORIZONS",
+    "MARTINGALE",
     "PREDICTIONS_DIR",
     "PREDICTION_COLUMNS",
     "PRIMARY_HORIZON",
     "Batch",
     "FoldDataset",
     "FoldSplit",
+    "Predictor",
     "build_predictions",
     "check_graph_matches",
     "check_no_overlap",
@@ -47,7 +51,9 @@ __all__ = [
     "load_dataset_graph",
     "load_fold_dataset",
     "load_predictions",
+    "predict_martingale",
     "prediction_path",
+    "run_walk_forward",
     "save_predictions",
     "split_fold",
     "target_frame",
