@@ -15,6 +15,9 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 
 ## [Sin publicar]
 
+### Añadido · Documentación
+- Guía para la tutoría (`docs/project/preguntas-tutor.md`): desarrolla las seis preguntas del póster, con lo que hay decidido y medido, las opciones y lo que se propone llevar.
+
 ### Añadido · Épica 6 (estabilidad del grafo)
 - Un grafo de relaciones por cada tramo de 3 meses, avanzando de mes en mes desde 2021 (`python -m miax.eval graph-windows`), con correlación y con PCMCI. Es la base para medir si las relaciones entre monedas duran o cambian (MIAX-091)
 - Medida de cuánto se parecen los grafos de dos épocas distintas, comparada con lo que saldría al azar (`python -m miax.eval stability-similarity`): el grafo de un trimestre se parece poco al del siguiente, aunque más que por casualidad (MIAX-092)
@@ -22,9 +25,15 @@ Cada línea explica **qué hace**, en castellano, y acaba con su ticket.
 - Búsqueda de fechas en las que el grafo cambia de golpe (`python -m miax.eval stability-regimes`), con una prueba que planta rupturas en los datos reales: no se puede fechar ninguna, porque el grafo varía tanto cada mes que taparía incluso un cambio total (MIAX-094)
 - Comparación de la estabilidad del grafo por tipo de moneda (`python -m miax.eval stability-categories`): las relaciones que reciben las L1 se repiten menos que las de las memecoins, con margen de error que tiene en cuenta los sucesos comunes (MIAX-095)
 - Comparación del grafo en semanas de crisis y de calma (`python -m miax.eval stress-graphs` y `stress-contrast`): no se ve que cambie quién adelanta a quién; en crisis se detectan más relaciones, sobre todo en 2025 (MIAX-096)
+- Prueba conjunta de las medidas de estabilidad con cuatro historias inventadas (estable, inestable, con un núcleo fijo y con cambio gradual): cada medida responde lo que debe. También deja escrito que la curva de duración, por sí sola, no basta para llamar inestable a un grafo (MIAX-098)
+- Figura de la memoria con la evolución del grafo entre 2021 y 2025 (`python -m miax.viz graph-evolution`): qué relaciones se repiten de un trimestre a otro, cuánto se parecen los grafos seguidos y qué parejas reaparecen más a menudo (MIAX-099)
 
 ### Añadido · Épica 4 (grafo de lead-lag, cierre)
 - Comprobado que dividir cada movimiento por la volatilidad de la última hora aguanta los saltos bruscos (`python -m miax.eval scaling-study`): en 2022, también en las semanas de LUNA y FTX, no salen relaciones falsas de más y el grafo casi no cambia con ventanas más cortas (MIAX-236)
+
+### Añadido · Épica 9 (validación sin fuga)
+- Grafo de correlación a 1 minuto de cada trimestre de prueba, estimado solo con sus 12 meses anteriores y con un control que mide si salen relaciones donde no debería haberlas (`python -m miax.graph correlation-folds`); pasa en los 12 (MIAX-137)
+- Cada modelo recibe el grafo de su trimestre (`load_dataset_graph`), y se para con un error si es de otro trimestre, se estimó con otras fechas o no lleva las mismas monedas en el mismo orden (MIAX-137)
 
 ---
 
