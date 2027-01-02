@@ -66,22 +66,30 @@ Una fila por moneda y hora de decisión:
 
 ## 5. Cómo se usa
 
+Todos los modelos usan el mismo recorrido, `run_walk_forward`. Cada uno solo aporta una función `predict`, que recibe el trimestre ya partido y devuelve la tabla ancha (horas de prueba por moneda) con su predicción:
+
 ```python
 import pandas as pd
 
-from miax.eval.beta_study import horizon_residuals, load_fold
-from miax.features.factor_mean import MeanFactor
-from miax.ingest.universe import load_universe
-from miax.models import build_predictions, forward_target, save_predictions
+from miax.models import FoldSplit, run_walk_forward
 
-fold = load_fold(pd.Timestamp("2025-01-01", tz="UTC"), universe=load_universe())
-residuals = horizon_residuals(fold, MeanFactor, "5m", part="test")
-target = forward_target(residuals, "5m")
 
-# Martingala: siempre 0. Un modelo de verdad pone aquí su predicción.
-y_pred = pd.DataFrame(0.0, index=target.index, columns=target.columns)
-table = build_predictions(y_pred, target, fold=fold.label, model="martingale", horizon="5m")
-save_predictions(table)  # data/processed/predictions/martingale/5m/2025-01-01-s0.parquet
+def predict(split: FoldSplit) -> pd.DataFrame:
+    # Siempre 0. Un modelo de verdad se ajusta aquí con split.fit_times y split.validation_times.
+    return pd.DataFrame(0.0, index=split.test_times, columns=list(split.dataset.symbols))
+
+
+summary = run_walk_forward(predict, model="mi_modelo", horizon="5m")
+# data/processed/predictions/mi_modelo/5m/2023-01-01-s0.parquet, y así los 12 trimestres
+```
+
+`split.dataset` trae también el trimestre de prueba: el modelo solo puede ajustarse con las horas de ajuste y validación. El `seed` de `run_walk_forward` solo etiqueta la tabla y el fichero: un modelo con azar debe fijar esa misma semilla dentro de su `predict`.
+
+La martingala (predecir siempre 0, la referencia mínima) ya está hecha:
+
+```bash
+python -m miax.models martingale                                  # 4 horizontes, 12 trimestres
+python -m miax.models martingale --horizons 5m --tests 2025-01-01
 ```
 
 `validate_predictions` se ejecuta al construir, al guardar y al cargar, y enumera todos los fallos a la vez: columnas y tipos, la rejilla exacta de horas, los bordes y, si hay varios modelos del mismo trimestre y horizonte, que tengan las mismas monedas y la misma respuesta. Al cargar se comprueba también que el fichero esté en la ruta que le toca. `to_wide` devuelve la tabla ancha (hora por moneda), que es lo que necesitan las métricas y la cartera.

@@ -570,7 +570,7 @@ def test_panel_rejects_valid_with_other_columns() -> None:
 
 
 def test_panel_accepts_fixed_step_interval_other_than_1m() -> None:
-    """`Panel` acepta un intervalo de paso fijo distinto de 1m (lo usara MIAX-102)."""
+    """`Panel` acepta un intervalo de paso fijo distinto de 1m, como los de 5/15/60 min."""
     index = build_time_grid(_ms(0), _ms(15), "5m")
     good = _frame(index, ["A"])
     valid = _frame(index, ["A"], True).astype(bool)
@@ -579,7 +579,7 @@ def test_panel_accepts_fixed_step_interval_other_than_1m() -> None:
 
 
 def test_build_panel_only_accepts_1m() -> None:
-    """`build_panel` con 5m lanza `ValueError` que remite a MIAX-102."""
+    """`build_panel` con 5m lanza `ValueError`: MIAX-102 agrega desde el panel de 1 min."""
     with pytest.raises(ValueError, match="MIAX-102"):
         build_panel(["A"], "5m", _ms(0), _ms(30))
 

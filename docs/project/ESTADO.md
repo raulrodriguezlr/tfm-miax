@@ -10,11 +10,11 @@
 
 | Persona | Ticket en curso | Rama | Desde | Estado |
 |---|---|---|---|---|
-| Alonso | MIAX-099 | `feature/MIAX-099` | 2026-12-30 | en revisión |
+| Alonso | MIAX-103 | `feature/MIAX-103` | 2027-01-01 | en revisión |
 
 > ⚠️ **Piettro: reinstala las dependencias** con `pip install -r requirements.txt` (dentro de tu `.venv`). Desde MIAX-077 hacen falta `tigramite` y `joblib`, y desde MIAX-115 `torch`; sin ellos fallan los tests de PCMCI (`test_pcmci.py`, `test_tigramite_env.py`, `test_tigramite_input.py`) y los del entorno del modelo. Alonso (2026-12-21) y Raúl (2026-12-24) ya lo han hecho. Quita este aviso cuando lo tengas.
 
-**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.9` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
+**Versión actual:** `v0.6.0` (2026-12-28, en `main` con tag; `v0.4.0` etiquetada en el merge del PR #82 y `v0.5.0` en el del PR #108) · **Snapshot de `develop`:** `v0.7.0-snapshot.10` (MIAX-236 `.1`, MIAX-091 `.2`, MIAX-092 `.3`, MIAX-093 `.4`, MIAX-094 `.5`, MIAX-095 `.6`, MIAX-096 `.7`, MIAX-137 `.8`, MIAX-098 `.9`, MIAX-099 `.10`). La última lista fue de `v0.4.0-snapshot.1` a `.68` (MIAX-090).
 
 ---
 
@@ -122,6 +122,7 @@ Decisiones tomadas que afectan a todos. Si vas a contradecir una, hablas con el 
 | D-94 | **Las relaciones que reciben las L1 no son más estables que las de las memecoins (MIAX-095):** desde abril de 2024 son menos estables, claro con PCMCI y más débil con correlación. No cambia nada del modelo. | Exceso de parecido sobre el azar entre trimestres: 0,065 frente a 0,137 en correlación y -0,002 frente a 0,132 en PCMCI. Regla fijada antes de mirar: la diferencia debe salir con dos márgenes de error, uno por monedas y otro por monedas y fechas. No se separa la categoría de la liquidez. Detalle en `docs/datos/estabilidad-grafo.md` §5. | MIAX-095 |
 | D-95 | **No se ve que el grafo cambie en las crisis (MIAX-096):** el de las semanas agitadas y el de las tranquilas de un mismo año se parecen tanto como dos mitades al azar, con los dos métodos. No se justifica un grafo aparte para periodos de crisis. | Regla fijada antes de mirar, con una prueba que detecta un cambio en el 25 % de las monedas al menos el 98,6 % de las veces. En estrés se detectan más relaciones, pero depende de 2025 y puede ser que solo se vean mejor. No descarta cambios menores ni de unas horas. Detalle en `docs/datos/estabilidad-grafo.md` §6. | MIAX-096 |
 | D-96 | **Los modelos cogen el grafo con `load_dataset_graph` (MIAX-137, concreta D-05):** da el grafo del fold del dataset, el de su horizonte por defecto (D-78), y falla si es de otro trimestre, si no se estimó exactamente con los 12 meses de train del fold o si las monedas no son las mismas y en el mismo orden. No se usa `load_fold_graph` a mano en los modelos. | El contrato (D-66) solo comprueba el grafo contra su propio test: el de un trimestre posterior lo cumple y, usado en uno anterior, sería una fuga. Con otras monedas u otro orden, el modelo cruzaría una moneda con otra sin avisar. No detecta un grafo antiguo con otra poda u otro factor: si cambian D-77 o D-86, se regeneran. Detalle en `docs/datos/contrato-b-c.md`, §12. | MIAX-137 |
+| D-?? | **Todos los modelos se evalúan con `run_walk_forward` (MIAX-103, concreta D-78):** cada modelo solo aporta una función `predict(split)`; el recorrido por los 12 trimestres, la respuesta, la tabla y el guardado son los mismos para todos. Cada modelo es un subcomando de `python -m miax.models`. | Si cada baseline escribiera su propio bucle, acabarían comparándose sobre filas distintas. Detalle en `docs/datos/contrato-prediccion.md`, §5. | MIAX-103 |
 
 ---
 
@@ -159,6 +160,16 @@ Lo más reciente arriba. Una entrada por sesión de trabajo.
 ```
 
 ---
+
+### 2027-01-01 · Alonso · MIAX-103 (y cierre de la 102)
+- **Hecho:** la martingala (predecir siempre 0) y el recorrido común que usarán los demás modelos: `run_walk_forward` en `src/miax/models/runner.py`, con la CLI `python -m miax.models martingale`. Deja las predicciones en `data/processed/predictions/martingale/`.
+- **MIAX-102 cerrada sin PR propio:** los cuatro horizontes ya los cubrían 101, 109, 131, 132 y 137. Comprobado con 2025T1 real, de los datos a la tabla. Se corrigen los dos textos que la daban por pendiente.
+- **Decisión:** una `D-??`, todos los modelos se evalúan con `run_walk_forward`.
+- **Comprobado con datos reales:** los 12 trimestres en los cuatro horizontes. Las filas a 5 min y a 1 h son las mismas que publicó MIAX-131 (11.834.622 y 985.806). Tabla en `docs/datos/dataset-modelos.md` §5.
+- **Ojo (104, 106, 108):** `split.dataset` trae también el test. El modelo se ajusta solo con `fit_times` y `validation_times`; el recorrido no puede impedir que mire lo demás. La `seed` solo etiqueta el fichero: hay que fijarla también dentro de `predict`.
+- **Ojo (140):** el IC de la martingala no existe, porque predice lo mismo para todas las monedas. Se compara con MAE y RMSE (139).
+- **Refactor (§6.5):** `_relative`, privada de `graph/fold_graph.py`, pasa a ser `repo_relative` en `utils/io.py`. Hace lo mismo.
+- **Además:** §1: fila de la 099 (mergeada) sustituida y snapshot en `.10`.
 
 ### 2026-12-30 · Alonso · MIAX-099
 - **Hecho:** `python -m miax.viz graph-evolution` (`src/miax/viz/graph_evolution.py`) pinta la figura de memoria de la evolución del grafo: cinco grafos de PCMCI con lo que se repite y lo que no, el parecido con tres meses antes y el núcleo que persiste. Solo lee los grafos de MIAX-091; no estima nada. No se tocan `graph/` ni `eval/`.

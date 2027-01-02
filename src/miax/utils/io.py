@@ -16,6 +16,11 @@ def resolve_repo_path(path: str | Path) -> Path:
     return candidate if candidate.is_absolute() else REPO_ROOT / candidate
 
 
+def repo_relative(path: Path) -> str:
+    """Ruta en formato posix relativa a la raiz del repo, o tal cual si cae fuera."""
+    return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else str(path)
+
+
 def write_parquet(df: pd.DataFrame, path: str | Path, compression: str = "snappy") -> Path:
     """Escribe un DataFrame en Parquet de forma atomica y devuelve la ruta final."""
     target = resolve_repo_path(path)
